@@ -68,6 +68,15 @@ classdef WindowsSoundCardAdapter < stimgen.calibration.HwAdapter
             Fs = obj.Fs_;
         end
 
+        function d = describe_device(obj)
+            % d = describe_device(obj)
+            % The base description plus the device name ("" for the system
+            % default) and the input channel the response is taken from.
+            d = describe_device@stimgen.calibration.HwAdapter(obj);
+            d.Device = obj.Device_;
+            d.InputChannel = obj.InputChannel_;
+        end
+
         function v = full_scale(~)
             % v = full_scale(obj)
             % Digital full scale of the sound card's output: +/-1.

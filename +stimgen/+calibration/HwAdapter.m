@@ -19,6 +19,24 @@ classdef (Abstract) HwAdapter < handle
     %           documentation/stimgen_calibration.md
 
     methods
+        function d = describe_device(obj)
+            % d = describe_device(obj)
+            % Identity of the converter this adapter drives, as a struct.
+            %
+            % Concrete, so an existing subclass satisfies the contract
+            % unchanged. The default says only what every adapter knows: its
+            % class and its sample rate. A backend that can name its device
+            % overrides this and adds fields (WindowsSoundCardAdapter adds
+            % Device and InputChannel). The calibration batch layer uses it to
+            % prefill the acquisition and DAC identity of an equipment set;
+            % nothing in the engine reads it.
+            %
+            % Returns:
+            %   d - struct with at least Class (string) and SampleRateHz (double)
+            d = struct('Class', string(class(obj)), ...
+                       'SampleRateHz', double(obj.sample_rate()));
+        end
+
         function response = record(obj, nSamples)
             % response = record(obj, nSamples)
             % Acquire nSamples of microphone input without driving the speaker.

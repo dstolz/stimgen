@@ -165,6 +165,7 @@ cd_out.click = struct( ...
 cd_out = obj.drop_stale_dependents_(cd_out, "click");
 obj.CalibrationData = cd_out;
 obj.CalibrationTimestamp = datetime('now');
+obj.stamp_measurement_();
 
 click_data.sd_db = obj.level_sd_db_(clickMeasAll);
 obj.emit_live_("click", "done", 'Table', click_data, ...

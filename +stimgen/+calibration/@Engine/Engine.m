@@ -88,6 +88,11 @@ classdef Engine < handle
     %           documentation/stimgen_calibration.md
 
     properties (Constant)
+        % Schema version to_struct writes into a .esgc (see to_struct for what
+        % each version changed). Tests and the calibration batch layer read it
+        % here rather than hard-coding the number.
+        SchemaVersion = 4
+
         % 0 dB SPL, in pascals. The reference every level in this package is
         % measured against, and the only constant in the conversion from
         % volts to dB SPL.
@@ -211,6 +216,25 @@ classdef Engine < handle
         % by 20*log10(1/trueSensitivity) and looks like a calibration fault.
         % known_mic_sensitivity() is the read that respects it.
         MicSensitivityKnown (1,1) logical = false
+        % How MicSensitivity was obtained: "calibrator" (calibrate_reference
+        % measured it), "manual" (set_configuration was handed a different
+        % value, so it is a datasheet or other external figure -- which must
+        % then be the effective chain sensitivity, preamplifier included), or
+        % "unknown" (the 1 V/Pa placeholder, or a calibration saved before this
+        % field existed). MicSensitivityKnown cannot tell the first two apart.
+        MicSensitivitySource (1,1) string {mustBeMember(MicSensitivitySource, ...
+            ["calibrator", "manual", "unknown"])} = "unknown"
+        % Sample rate, Hz, the tables were measured at: the adapter's rate at
+        % the moment tone, click or swept-sine data was committed. NaN for a
+        % calibration with no such measurement and for files saved before
+        % schema 4. A copy embedded in a bank has Fs = 0 (no adapter), so
+        % this is the only place the rate survives.
+        MeasurementSampleRate (1,1) double = NaN
+        % stimgen.util.version_info() record of the code that took the
+        % measurement, stamped where the tables are committed (not at save,
+        % so re-saving old data does not claim a newer version). [] for a
+        % file saved before schema 4.
+        MeasuredWith = []
     end
 
     events
@@ -222,6 +246,11 @@ classdef Engine < handle
     % --- Calibration results and transient signals ---
     properties (SetAccess = protected)
         CalibrationData = []    % struct (see class doc) or [] if uncalibrated
+        % Schema version of the file or struct restore() last read; NaN for an
+        % engine that was never restored. Session state, never saved: a file
+        % written by a newer stimgen than this one reports its own number
+        % here, so a caller can tell that unknown fields were dropped.
+        LoadedSchemaVersion (1,1) double = NaN
         % Count of assignments to CalibrationData, bumped by its set method.
         % Lets a host tell "a run changed the calibration" from "a run left it
         % alone" without comparing two struct trees -- CalibrationGui marks a
@@ -704,6 +733,7 @@ classdef Engine < handle
         y = trim_response_(obj, y) % Trim trailing response buffer padding.
         y = ac_couple_response_(obj, y) % Zero-phase high-pass when AcCoupleResponse is set.
         cd = commit_cal_data_(obj) % Build calibration output struct.
+        stamp_measurement_(obj) % Record the sample rate and stimgen version of the measurement just committed.
         results = refine_lut_(obj, which, options) % Measure-correct-remeasure loop behind refine_tones/refine_clicks.
         reset_cancel_(obj) % Clear any pending cancellation request before starting a new run.
         scope = enter_cancel_scope_(obj) % Clear the request once and hold it across nested runs until scope is cleared.

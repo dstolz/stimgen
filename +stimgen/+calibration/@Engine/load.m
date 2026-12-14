@@ -4,7 +4,9 @@ function [eng, ffn] = load(ffn)
 % [eng, ffn] = stimgen.calibration.Engine.load(...)
 %
 % Load a .esgc calibration file and return an Engine with no
-% adapter attached. Suitable for offline compute_adjusted_voltage
+% adapter attached. Files of schema version 1 to 3 load as they always did,
+% with the schema 4 fields at their defaults; a newer version loads with a
+% warning (see restore). Suitable for offline compute_adjusted_voltage
 % use. Attach an adapter to run new calibrations.
 %
 % Parameters:
@@ -39,8 +41,13 @@ if ~isfield(s, 'version')
         'File "%s" is missing the schema version field.', ffn);
 end
 
+if ~(isnumeric(s.version) && isscalar(s.version) && isreal(s.version) && isfinite(s.version))
+    error('stimgen:calibration:Engine:badVersion', ...
+        'File "%s" has a schema version that is not a real number.', ffn);
+end
+
 eng = stimgen.calibration.Engine();
-eng.restore(s, Source=ffn);   % also warns on a pre-v2 level scale
+eng.restore(s, Source=ffn);   % also warns on a pre-v2 level scale or a newer schema
 
 if isstruct(eng.CalibrationData)
     % isnat, not isequal against datetime(""): NaT compares unequal to itself

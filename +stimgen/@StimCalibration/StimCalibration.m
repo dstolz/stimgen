@@ -17,7 +17,9 @@ classdef StimCalibration < handle & matlab.mixin.SetGet
     %   CalibrationData, MicSensitivity, MicSensitivityKnown (read-only),
     %   ReferenceLevel, ReferenceFrequency,
     %   NormativeValue, ExcitationSignalVoltage, ToneLutSource, Notes,
-    %   CalibrationTimestamp, Fs
+    %   CalibrationTimestamp, Fs, and the read-only schema 4 views
+    %   MeasurementSampleRate, MeasuredWith, MicSensitivitySource,
+    %   LoadedSchemaVersion
     %
     % Notes is the operator's free text about the calibration -- the speaker,
     % the microphone, the placement. It is proxied here for the same reason
@@ -67,6 +69,11 @@ classdef StimCalibration < handle & matlab.mixin.SetGet
         Notes
         CalibrationTimestamp
         Fs
+        % Read-only views of the schema 4 engine fields (see Engine):
+        MeasurementSampleRate   % Hz the tables were measured at; NaN if unknown
+        MeasuredWith            % stimgen.util.version_info record, or []
+        MicSensitivitySource    % "calibrator" | "manual" | "unknown"
+        LoadedSchemaVersion     % schema version last read by restore; NaN if none
     end
 
     methods
@@ -196,6 +203,22 @@ classdef StimCalibration < handle & matlab.mixin.SetGet
 
         function v = get.Fs(obj)
             v = obj.Engine.Fs;
+        end
+
+        function v = get.MeasurementSampleRate(obj)
+            v = obj.Engine.MeasurementSampleRate;
+        end
+
+        function v = get.MeasuredWith(obj)
+            v = obj.Engine.MeasuredWith;
+        end
+
+        function v = get.MicSensitivitySource(obj)
+            v = obj.Engine.MicSensitivitySource;
+        end
+
+        function v = get.LoadedSchemaVersion(obj)
+            v = obj.Engine.LoadedSchemaVersion;
         end
 
         % ---------------------------------------------------------- %
