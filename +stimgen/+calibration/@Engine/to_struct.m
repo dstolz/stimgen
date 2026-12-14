@@ -6,7 +6,7 @@ function s = to_struct(obj)
 % the two cannot drift apart; restore() reads it back.
 %
 % Returns:
-%   s - struct of engine properties, schema version 3
+%   s - struct of engine properties, schema version 4 (Engine.SchemaVersion)
 
 % 2: levels are referenced to 20 uPa alone. Version 1 files added the
 % calibrator's ReferenceLevel on top of that, counting it twice, so their
@@ -17,7 +17,14 @@ function s = to_struct(obj)
 % voltage column produces. Earlier files have none; restore() stamps their
 % tables with the file's own NormativeValue, which is what built them, so a
 % version 2 file plays exactly as it did. See Engine.lut_normative_db.
-s.version             = 3;
+% 4: three additive measurement-intrinsic fields -- MeasurementSampleRate,
+% MeasuredWith and MicSensitivitySource -- so a loose file says what rate and
+% stimgen it was measured with and how its microphone sensitivity came about.
+% No identity (ID, checksum, operator) is stored: those live in the batch
+% manifest beside the file, and a file cannot hold its own hash. An older
+% reader ignores the three fields; restore() gives them defaults for a file
+% that lacks them.
+s.version             = stimgen.calibration.Engine.SchemaVersion;
 s.CalibrationData     = obj.CalibrationData;
 s.MicSensitivity      = obj.MicSensitivity;
 % Whether MicSensitivity is a real sensitivity or the 1 V/Pa placeholder an
@@ -58,4 +65,7 @@ s.SpectralFftLength   = obj.SpectralFftLength;
 % tables it describes.
 s.Notes               = obj.Notes;
 s.CalibrationTimestamp = obj.CalibrationTimestamp;
+s.MeasurementSampleRate = obj.MeasurementSampleRate;
+s.MeasuredWith         = obj.MeasuredWith;
+s.MicSensitivitySource = obj.MicSensitivitySource;
 end

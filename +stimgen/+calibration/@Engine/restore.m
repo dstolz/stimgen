@@ -15,6 +15,18 @@ function restore(obj, s, options)
 % Missing fields keep their current values, so a partial struct from an
 % older file is safe.
 %
+% Schema version policy (stimgen_calibration.md, "Schema 4"):
+%   absent     a partial struct: only the fields it has are read
+%   1, 2       as before (stale level scale warning; tables stamped with
+%              normative_db), and the schema 4 fields take their defaults
+%   3          the schema 4 fields take their defaults (MeasurementSampleRate
+%              NaN, MeasuredWith [], MicSensitivitySource "unknown")
+%   4          everything is read
+%   above 4    loaded, with a red warning that a newer stimgen wrote it:
+%              unknown fields are ignored and saving again drops them
+% A version that is not a real finite scalar is refused (badVersion). The
+% number read is kept in LoadedSchemaVersion.
+%
 % This is the one restore path: Engine.load reads a .esgc through it, and
 % StimCalibration.loadobj a calibration embedded in a bank or a StimType.
 % Both are written by to_struct.
@@ -30,6 +42,20 @@ arguments
     options.Source (1,1) string = ""
 end
 
+% The schema version, validated before anything is restored so a bad one
+% leaves the engine untouched.
+hasVersion = isfield(s, 'version') && ~isempty(s.version);
+if hasVersion
+    v = s.version;
+    if ~(isnumeric(v) && isscalar(v) && isreal(v) && isfinite(v))
+        error('stimgen:calibration:Engine:badVersion', ...
+            'The schema version must be a real, finite number.');
+    end
+    schema = double(v);
+else
+    schema = NaN;
+end
+
 % A struct written before the level scale was corrected carries tables that
 % double-counted the calibrator. Version 2 marks the fix; anything older, or
 % unversioned, is only ambiguous when the calibrator was not the default 94 dB,
@@ -42,7 +68,7 @@ end
 % silently moving measurement data underneath a user who cannot see it happen
 % is worse than telling them plainly.
 if isfield(s, 'ReferenceLevel') && ~isempty(s.ReferenceLevel)
-    stale = ~isfield(s, 'version') || isempty(s.version) || s.version < 2;
+    stale = ~hasVersion || schema < 2;
     offsetDb = double(s.ReferenceLevel) - 94;
     if stale && abs(offsetDb) >= 0.05
         if options.Source == ""
@@ -81,6 +107,22 @@ end
 
 if isfield(s, 'CalibrationTimestamp')
     obj.CalibrationTimestamp = s.CalibrationTimestamp;
+end
+
+% Schema 4 fields. Read where the file has them; a file known to predate them
+% (version 1-3) gets the defaults, so restoring onto an engine that already
+% holds data does not leave stale values beside the old tables.
+if hasVersion && schema < 4
+    obj.MeasurementSampleRate = NaN;
+    obj.MeasuredWith = [];
+else
+    if isfield(s, 'MeasurementSampleRate') && isscalar(s.MeasurementSampleRate) ...
+            && isnumeric(s.MeasurementSampleRate)
+        obj.MeasurementSampleRate = double(s.MeasurementSampleRate);
+    end
+    if isfield(s, 'MeasuredWith')
+        obj.MeasuredWith = s.MeasuredWith;
+    end
 end
 
 % Scalars go through set_configuration so that their validators run.
@@ -131,6 +173,35 @@ if isfield(s, 'MicSensitivityKnown') && ~isempty(s.MicSensitivityKnown)
     obj.MicSensitivityKnown = logical(s.MicSensitivityKnown);
 elseif isfield(s, 'MicSensitivity') && ~isempty(s.MicSensitivity)
     obj.MicSensitivityKnown = double(s.MicSensitivity) ~= 1;
+end
+
+% How it was obtained. set_configuration marked it "manual" when it changed
+% the value, so the struct's own record is applied after it, as for the flag
+% above. A struct that has a sensitivity but no record of its source (schema
+% 3 and earlier) says "unknown": nothing in it tells a calibrator reading from
+% a typed-in figure.
+if isfield(s, 'MicSensitivitySource') && ~isempty(s.MicSensitivitySource) ...
+        && any(strcmp(string(s.MicSensitivitySource), ["calibrator", "manual", "unknown"]))
+    obj.MicSensitivitySource = string(s.MicSensitivitySource);
+elseif isfield(s, 'MicSensitivity') && ~isempty(s.MicSensitivity)
+    obj.MicSensitivitySource = "unknown";
+end
+
+% Report what was read, and warn about a file from the future.
+if hasVersion
+    obj.LoadedSchemaVersion = schema;
+    if schema > obj.SchemaVersion
+        if options.Source == ""
+            what = 'This calibration';
+        else
+            what = sprintf('Calibration "%s"', options.Source);
+        end
+        stimgen.util.vprintf(0, 1, ...
+            ['%s was written by a newer stimgen (schema version %g; this one ' ...
+             'reads up to %d). It was loaded, but fields this version does not ' ...
+             'know are ignored, and saving it again will drop them.'], ...
+            what, schema, obj.SchemaVersion);
+    end
 end
 end
 

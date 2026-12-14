@@ -12,7 +12,8 @@ function set_configuration(obj, options)
 %                        current value -- which every call that omits it does,
 %                        and which a GUI pushing all its fields does -- leaves
 %                        the flag as it was, so the 1 V/Pa default never
-%                        becomes "known" by being echoed back.
+%                        becomes "known" by being echoed back. Also sets
+%                        MicSensitivitySource to "manual".
 %   ReferenceLevel     - (1,1) double, > 0
 %   ReferenceFrequency - (1,1) double, > 0
 %   NormativeValue     - (1,1) double, > 0
@@ -82,6 +83,9 @@ end
 
 if options.MicSensitivity ~= obj.MicSensitivity
     obj.MicSensitivityKnown = true;
+    % A value handed in, not measured here. restore() overrides this with the
+    % struct's own record of the source after it has pushed the scalars through.
+    obj.MicSensitivitySource = "manual";
 end
 obj.MicSensitivity    = options.MicSensitivity;
 obj.ReferenceLevel    = options.ReferenceLevel;

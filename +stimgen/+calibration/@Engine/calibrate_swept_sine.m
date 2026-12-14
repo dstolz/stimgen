@@ -262,6 +262,7 @@ cd_out.swept_sine = struct( ...
 cd_out = obj.drop_stale_dependents_(cd_out, "swept_sine");
 obj.CalibrationData = cd_out;
 obj.CalibrationTimestamp = datetime('now');
+obj.stamp_measurement_();
 
 swept_sine_data.sd_db = obj.level_sd_db_(measAll);
 obj.emit_live_("swept_sine", "done", 'Table', swept_sine_data, ...

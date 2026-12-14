@@ -285,6 +285,7 @@ cd_out.tone = struct( ...
 cd_out = obj.drop_stale_dependents_(cd_out, "tone");
 obj.CalibrationData = cd_out;
 obj.CalibrationTimestamp = datetime('now');
+obj.stamp_measurement_();
 
 tone_data.sd_db = obj.level_sd_db_(toneMeasAll);
 obj.emit_live_("tone", "done", 'Table', tone_data, ...
