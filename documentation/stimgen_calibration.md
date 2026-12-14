@@ -1039,6 +1039,55 @@ application implements its own `HwAdapter` subclass to wrap its device interface
 
 ---
 
+## Schema 4 And Calibration Batches
+
+### `.esgc` schema version 4
+
+`Engine.to_struct` writes `version = 4` (`Engine.SchemaVersion`). Three measurement-intrinsic fields are added and
+nothing else changes:
+
+| Field | Meaning |
+| --- | --- |
+| `MeasurementSampleRate` | Adapter rate (Hz) when tone, click or swept-sine data was committed; `NaN` if none |
+| `MeasuredWith` | `stimgen.util.version_info()` record of the code that measured; `[]` if unknown |
+| `MicSensitivitySource` | `"calibrator"` (`calibrate_reference`), `"manual"` (`set_configuration`), or `"unknown"` |
+
+No identity (ID, operator, checksum) is stored in the file; that lives in a batch manifest. Loader policy:
+versions 1 to 3 load as before with the three fields at their defaults; a non-numeric `version` is `badVersion`; a
+version above 4 loads with a red log warning (unknown fields are ignored and saving drops them) and
+`LoadedSchemaVersion` reports the number. `StimCalibration` exposes the new fields read-only.
+`HwAdapter.describe_device()` returns `Class` and `SampleRateHz` (`WindowsSoundCardAdapter` adds `Device` and
+`InputChannel`).
+
+### Batches
+
+`stimgen.calibration.Batch` keeps several calibrations (one per location of an arena) in one folder: a JSON manifest
+(`calibration_batch.json`), write-once `.esgc` files in `calibrations/`, earlier manifests in `manifest_history/`, and
+sidecar verification evidence in `verification/`. Each calibration is a record with its own ID, a state
+(`InProgress`, `MeasurementComplete`, `VerificationPending`, `Verified`, `Failed`, `Superseded`) and history; only a
+`Verified` record can be `select`ed. Recalibrating makes a new record; nothing is overwritten. Arena coordinates
+follow the laboratory convention: origin at a named corner, X and Y along the walls, Z up from the floor.
+
+```matlab
+arena = stimgen.calibration.Arena(Name="Arena A", OriginCorner="corner by the door", ...
+    XAxisAlong="the door wall", YAxisAlong="the adjoining wall", Units="cm");
+b = stimgen.calibration.Batch.create(folder, Name="Dec 2026", Operator="jdoe", Arena=arena);
+loc  = b.add_location("centre", Position=[40 40 12]);
+sess = b.start_calibration(loc.LocationId, Adapter=adapter, Equipment=equipment);
+sess.Engine.calibrate_reference();  sess.Engine.calibrate_tones(freqs, 3);
+rec = sess.complete();                          % saves, hashes, records the .esgc
+b.begin_verification(rec.CalibrationId);
+b.verify(rec.CalibrationId, Outcome="passed", Method="Engine.test_tones");
+sel = b.select(rec.CalibrationId, Target=stimgen.calibration.TargetHardware(SampleRateHz=48000));
+sel.Warnings    % check_compatibility: speaker, channel, amplifier, gain, sample rate; nothing blocks
+```
+
+`Batch.load(folder, Verify="files", Recover=false)` reports a missing or changed file instead of refusing to open;
+`select` refuses a changed file unless `AllowChecksumMismatch` is set. A manifest write is atomic and checks the
+revision on disk (`conflict`). `CalibrationSession` is headless here; `open_gui` raises
+`stimgen:calibration:CalibrationSession:guiNotAvailable`. `stimgen.util.version_info()` reads the git commit from a
+clone, a submodule gitlink or a linked worktree (or `stimgen_version.json`) without running git.
+
 ## Related Documentation
 
 - [stimgen_CalibrationGui.md](stimgen_CalibrationGui.md) — GUI reference, protocol compatibility requirements, and error troubleshooting
