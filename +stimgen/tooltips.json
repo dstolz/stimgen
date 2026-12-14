@@ -56,8 +56,34 @@
   "AMnoise": {
     "AMDepth": "Depth 0–1. 0 = unmodulated, 1 = envelope to zero. Vectorizable.",
     "AMRate": "Modulation frequency in Hz. Vectorizable.",
-    "OnsetPhase": "Modulator phase in degrees. Default 180 starts at envelope minimum.",
-    "EnvelopeOnly": "Output envelope only, without noise carrier. For checking envelope shape."
+    "OnsetPhase": "Modulator phase in degrees. Default 180 starts at envelope minimum."
+  },
+
+  "AM": {
+    "AMDepth": "Depth 0–1. 0 = flat, 1 = envelope to zero. Vectorizable.",
+    "AMRate": "Modulation frequency in Hz. Vectorizable.",
+    "OnsetPhase": "Envelope phase in degrees. Default 180 starts at envelope minimum."
+  },
+
+  "Playable": {
+    "Duration": "Length of the looping block in ms, not of the sound: playback repeats it without a seam until stopped. Longer gives finer frequency resolution.",
+    "RampDuration": "Fade applied to the stream when it starts and when it stops, in ms. There is no gate inside the loop.",
+    "EnvelopeSourceClass": "Stimulus type whose waveform modulates this sound's amplitude. None = unmodulated. Its own parameters are under Edit Source.",
+    "EnvelopeMode": "Off = carrier only; Loop = envelope repeats on its own period; OneShot = envelope plays once each time it is triggered.",
+    "EnvelopeMethod": "How the envelope is taken from the source: Direct (its waveform, negative part clipped), Hilbert (analytic magnitude), RectifyLowpass (rectified, smoothed below Envelope LPF).",
+    "EnvelopeLowpass": "Smoothing cutoff in Hz for the RectifyLowpass envelope method. Ignored by the other methods.",
+    "EnvelopeDepth": "Modulation depth 0–1. 0 = no modulation, 1 = the envelope takes the sound to silence at its minimum.",
+    "EditEnvelopeSource": "Open the envelope source's own parameters in a window. Edits reach a running stream as they are made.",
+    "StreamControl": "Start or stop continuous playback through the computer's sound card. Needs a sound-card sample rate (Fs such as 48000 Hz)."
+  },
+
+  "ContinuousTone": {
+    "Frequency": "Tone frequency in Hz, snapped to a whole number of cycles per loop block so the loop has no seam. Changing it while playing crossfades."
+  },
+
+  "ContinuousNoise": {
+    "HighPass": "Lower edge of the noise band in Hz, exact to one frequency bin of the loop block. Must be below Low Pass.",
+    "LowPass": "Upper edge of the noise band in Hz, exact to one frequency bin of the loop block. Must be above High Pass."
   },
 
   "AttackModNoise": {

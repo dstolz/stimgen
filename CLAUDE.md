@@ -44,8 +44,8 @@ Three subsystems, plus two abstract seams that keep the package standalone, plus
 that spans them.
 
 **Stimulus generation** — `stimgen.StimType` (abstract, in `@StimType/`) plus concrete subclasses
-as loose `.m` files in `+stimgen/`: `Tone`, `Noise`, `AMnoise`, `AttackModNoise`, `FMtone`,
-`SweptSine`, `ClickTrain`, `TORC`, `DMR`, `SoundFile`, and the background modulations `BackgroundAM`,
+as loose `.m` files in `+stimgen/`: `Tone`, `Noise`, `AM`, `AMnoise`, `AttackModNoise`, `FMtone`,
+`SweptSine`, `ClickTrain`, `TORC`, `DMR`, `SoundFile`, `ContinuousTone`, `ContinuousNoise`, and the background modulations `BackgroundAM`,
 `BackgroundGap`, `BackgroundFM` (abstract base `stimgen.BackgroundModulation` in
 `@BackgroundModulation/`). The base class owns level/duration/gating/Fs, the
 variant system, serialization, and GUI generation; subclasses only synthesize a waveform.
@@ -72,6 +72,11 @@ presenter's own is tested against. See `documentation/stimgen_Background.md`.
 **Playback** — `stimgen.StimPlay` wraps a StimType with reps/ISI/selection order.
 `stimgen.StimPlayer` (in `@StimPlayer/`) manages a bank of StimPlay objects, double-buffers audio
 into hardware, and triggers from its own MATLAB timer.
+
+**Continuous playback** — `stimgen.ContinuousTone`/`ContinuousNoise` mix `stimgen.continuous.Playable`
+into their carrier superclass. They loop a seamless block and own their own sound-card stream via
+`stimgen.continuous.Stream`. See `documentation/stimgen_continuous.md`; the rules that will bite you
+are below.
 
 **Calibration** — `stimgen.calibration.Engine` (in `+calibration/@Engine/`) does all measurement
 math and owns `.esgc` save/load. `stimgen.StimCalibration` is a thin headless wrapper that
@@ -466,6 +471,68 @@ which is exact in magnitude and phase up to Nyquist at any rate. The obvious alt
 bilinear-transformed IIR, compresses the top octave — its A curve is 7 dB low at 16 kHz on a
 48 kHz converter. Band arithmetic (IEC 61260 base-ten centres) is `stimgen.util.band_levels`,
 shared by `analyze_background_` and the inspector's Bands tab.
+
+**Continuous classes invert three base-class assumptions.** For anything mixing
+`stimgen.continuous.Playable` (`ContinuousTone`, `ContinuousNoise`):
+
+- `Duration` is the *loop-block length*, not the stimulus length. It sets frequency resolution:
+  `ContinuousTone` snaps `Frequency` to integer cycles per block (reported by `RealizedFrequency`),
+  and `ContinuousNoise` bins are spaced `Fs/N`, so a narrow band needs a long block.
+- **Never call `apply_gate`.** A ramp inside a looping block fires once per lap. `ApplyWindow`
+  defaults to false, the window properties are stripped from `propMeta`, and `update_signal` does
+  not gate whatever `ApplyWindow` says; the fade lives on the stream as `RampDuration`.
+- `update_signal` must end with `refresh_stream_()`, which crossfades a running stream to the new
+  block.
+
+A host class also: passes its defaults (`Fs` 48000, `Duration` 1) and a `UserProperties` list ending
+in `Playable.ContinuousProperties` *ahead of* `varargin` to its superclass constructor (a Constant,
+because the list is built before the object exists); routes `propMeta` through
+`continuous_prop_meta_`, after removing the inherited rows it does not use (`Tone`'s `Polarity`,
+`Noise`'s filter-design properties); returns false from `supports_background_`, since it is itself
+the ongoing sound; and overrides `copyElement` to call `detach_stream_`, or a copy would share the
+live audio device. The panel's Start/Stop and Edit Source rows are ordinary `button` entries
+(`callback` `'toggle'` / `'edit_envelope_source'`, public no-argument methods); Start/Stop's `text`
+is computed from `IsRunning`, and `start()`/`stop()` call `refresh_gui_widget('StreamControl')`,
+which re-captions a button from its metadata.
+
+`ContinuousNoise` synthesizes in the frequency domain rather than reusing `Noise`'s `randn`+FIR,
+which is not loop-safe. It also sets the protected `suppressCalFilter_` flag (the one seam added to
+`@StimType/apply_calibration.m`; `stimgen.AM` sets it too, having no spectrum to equalize) and folds
+the calibration filter in as a magnitude response, because time-domain filtering would reintroduce
+the transient. That path runs `assert_filter_rate` itself, since the base check is skipped with the
+filter.
+
+**Three ways to an ongoing sound, and they do not share code.** `stimgen.continuous` is the
+sound-card path, driven by the stimulus object (`start()`/`stop()`, live crossfade, an envelope from
+another stimulus). `stimgen.stream` (`StreamEngine`, `StreamingOutput`, the block generators opened
+by `open_block_generator`) feeds an output ahead of time for multi-hour hardware playback, and has
+no sound-card output class. The `Background*` properties describe a sound a *presenter* plays under
+its stimuli. A `Continuous*` object is not streamable (`open_block_generator` refuses anything that
+is not exactly `Tone` or `Noise`) and has no background. New continuous-hardware work belongs in
+`stimgen.stream`, not here.
+
+**StimPlayer treats a continuous bank item as not a trial.** `StimPlayer.is_continuous` is the one
+test. A Run never selects such an item (`select_next_idx`), does not count its repetitions
+(`total_count_`), and never writes it to a hardware buffer (`update_buffer`); Play toggles its
+stream instead of auditioning it (`play_preview`), and `sync_play_button_` captions the Play button
+for the *selected* item.
+
+**One AM envelope.** `stimgen.AM.envelope` is the sinusoidal modulator; `stimgen.AM` is that
+envelope with no carrier and `AMnoise` multiplies its noise by it. `AMnoise` has no `EnvelopeOnly`
+any more (`AttackModNoise` keeps its own); a bank that saved one loads with the value ignored.
+
+**The mixin is not in `StimType`'s hierarchy.** `stimgen.continuous.Playable` derives from `handle`
+only, so it cannot touch anything `protected` in `StimType` — not `GUIHandles`, not
+`merge_prop_meta`. Both were access errors during development. Reach protected state through the host
+class, a public method (`refresh_gui_widget`), or duplicate the helper locally; the file has a local
+`merge_` for exactly this reason.
+
+**`Stream` is not reentrant.** `audioDeviceWriter` blocks when its queue is full, and blocking lets
+MATLAB's event queue dispatch the timer callback on top of an in-progress frame write. That corrupts
+the read pointers or releases the device mid-`step`, which crashes MATLAB with an access violation.
+Keep the `inFrame_` guard, and keep `halt_()`/`stop()` retiring the timer *before* the device.
+Nothing in `tests/` opens the audio device: a test that called `start()` would play through the
+speakers of whoever ran it.
 
 **Calibration coupling.** A subclass's `CalibrationType` constant (`"tone"`, `"click"`,
 `"filter"`, `"swept_sine"`) selects which LUT `apply_calibration` interpolates and which property

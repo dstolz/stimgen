@@ -72,6 +72,9 @@ stimgen.calibration.CalibrationGui
 | `stimgen.DMR` | Dynamic moving ripple and ripple noise (Escabí & Schreiner 2002) |
 | `stimgen.SoundFile` | Playback of a catalog of sound files (vocalizations, natural sounds), one variant per file |
 | `stimgen.Patch` | A signal graph built from reusable components (oscillator, noise, pulse train, mixer, ...), edited in `stimgen.PatchEditor` |
+| `stimgen.AM` | Sinusoidal amplitude-modulation envelope with no carrier |
+| `stimgen.ContinuousTone` | Continuously playing tone (gapless, self-driven) |
+| `stimgen.ContinuousNoise` | Continuously playing band-limited noise |
 
 All derive from `stimgen.StimType`, which handles gating, normalization,
 calibration, and variant expansion. To add a stimulus type, subclass
@@ -79,6 +82,12 @@ calibration, and variant expansion. To add a stimulus type, subclass
 [`documentation/stimgen_StimTypes.md`](documentation/stimgen_StimTypes.md),
 [`documentation/stimgen_SoundFile.md`](documentation/stimgen_SoundFile.md) and
 [`documentation/stimgen_Patch.md`](documentation/stimgen_Patch.md).
+
+The two `Continuous*` classes additionally mix in `stimgen.continuous.Playable`.
+Rather than producing a finite gated burst, they loop a seamless block and own
+their own sound-card playback (`start()`/`stop()`), and can be amplitude-modulated
+by the envelope of any other stimulus object. See
+[documentation/stimgen_continuous.md](documentation/stimgen_continuous.md).
 
 ## Calibration
 

@@ -44,7 +44,8 @@ y = obj.Signal;
 % --- Filter-based calibration: equalize spectrum + apply level gain ---
 % commit_cal_data_ creates the field as [] before any filter is designed, so
 % an empty one means "tone LUT only" exactly as an absent one does.
-if type == "filter" && isfield(C.CalibrationData,'filter') && ~isempty(C.CalibrationData.filter)
+if type == "filter" && isfield(C.CalibrationData,'filter') && ~isempty(C.CalibrationData.filter) ...
+        && ~obj.suppressCalFilter_
 
     Hd = C.CalibrationData.filter;
 

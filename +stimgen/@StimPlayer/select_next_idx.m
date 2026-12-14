@@ -21,6 +21,16 @@ end
 
 candidates = find(remaining > 0);
 
+% Continuous stimuli are not trials -- they run as their own stream and
+% must never be triggered as a one-shot.
+isCont = arrayfun(@(sp) stimgen.StimPlayer.is_continuous(sp.CurrentStimObj), ...
+    obj.StimPlayObjs(candidates));
+candidates(isCont) = [];
+if isempty(candidates)
+    idx = -1;
+    return
+end
+
 switch obj.SelectionType
     case "Serial"
         idx = candidates(1);

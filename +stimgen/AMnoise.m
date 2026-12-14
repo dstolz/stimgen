@@ -4,7 +4,8 @@ classdef AMnoise < stimgen.Noise
     % Amplitude-modulated band-limited noise stimulus.
     %
     % Generates a noise carrier (via stimgen.Noise) and applies sinusoidal
-    % amplitude modulation with adjustable depth and rate.
+    % amplitude modulation with adjustable depth and rate. The modulator
+    % alone, without the carrier, is stimgen.AM.
     
     properties (SetObservable,AbortSet)
         AMDepth (1,:) double {mustBeGreaterThanOrEqual(AMDepth,0),mustBeLessThanOrEqual(AMDepth,1)} = 1; % [0 1]
@@ -13,8 +14,6 @@ classdef AMnoise < stimgen.Noise
         OnsetPhase (1,:) double = 180; % degrees
         
 %         AMExponential (1,1) double
-        
-        EnvelopeOnly (1,1) logical = false;
     end
     
     
@@ -30,7 +29,7 @@ classdef AMnoise < stimgen.Noise
             % Defaults first, caller's pairs last, so a caller's value wins.
             obj = obj@stimgen.Noise( ...
                 'DisplayName', 'AM Noise', ...
-                'UserProperties', ["SoundLevel","Duration","WindowDuration","ApplyWindow","HighPass","LowPass","TransitionWidth","StopbandAttenuation","FilterOrder","AMDepth","AMRate","OnsetPhase","EnvelopeOnly"], ...
+                'UserProperties', ["SoundLevel","Duration","WindowDuration","ApplyWindow","HighPass","LowPass","TransitionWidth","StopbandAttenuation","FilterOrder","AMDepth","AMRate","OnsetPhase"], ...
                 'Duration', 1, ...   % override a default StimType value
                 varargin{:});
         end
@@ -63,20 +62,13 @@ classdef AMnoise < stimgen.Noise
             amRate = double(obj.selected_value("AMRate"));
             onsetPhase = double(obj.selected_value("OnsetPhase"));
 
-            am = cos(2.*pi.*amRate.*obj.Time+deg2rad(onsetPhase));
-            am = (am + 1)./2;
-            am = am .* amDepth + 1 - amDepth;
-
             % No power compensation for AMDepth here: any scalar applied to
             % the envelope is divided back out by the rms normalization
             % below, so the output rms is already independent of depth.
-            
-            if obj.EnvelopeOnly
-                obj.Signal = am;
-            else
-                obj.Signal = noise .* am;
-            end
-            
+            am = stimgen.AM.envelope(obj.Time, amDepth, amRate, onsetPhase);
+
+            obj.Signal = noise .* am;
+
             obj.apply_normalization;
             
             obj.apply_calibration;
@@ -95,8 +87,7 @@ classdef AMnoise < stimgen.Noise
                 'tooltip', stimgen.util.tooltip(obj, 'AMRate'));
             m.OnsetPhase = struct('label', 'Onset Phase (deg)',     'format', '%.1f deg', ...
                 'tooltip', stimgen.util.tooltip(obj, 'OnsetPhase'));
-            m.EnvelopeOnly               = struct('label', 'Envelope Only', ...
-                'tooltip', stimgen.util.tooltip(obj, 'EnvelopeOnly'));
+
             m = stimgen.StimType.merge_prop_meta(m, propMeta@stimgen.Noise(obj));
         end
     end

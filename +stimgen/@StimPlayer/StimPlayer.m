@@ -84,6 +84,10 @@ classdef StimPlayer < handle
         idx = select_next_idx(obj)
     end
 
+    methods (Static)
+        tf = is_continuous(stimObj)
+    end
+
     % --- Private helpers (one file each; trailing underscore) ---
     % Callbacks reach them through handles made inside the class, and
     % local functions in this folder's method files share the class's
@@ -148,6 +152,7 @@ classdef StimPlayer < handle
         update_counter_(obj)
         n = presented_count_(obj)
         n = total_count_(obj)
+        sync_play_button_(obj)
         refresh_listbox_(obj)
         refresh_combo_controls_(obj)
         [txt, uneven, detail] = reps_per_combination_(obj, reps, stimObj)

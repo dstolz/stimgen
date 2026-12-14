@@ -8,11 +8,15 @@ function lines = outlasting_isi_report_(obj)
 %
 % A vectorized Duration counts by its longest value. A stimulus whose
 % Duration follows something else (a SoundFile's follows the selected file)
-% is judged by the Duration it has now.
+% is judged by the Duration it has now. A continuous item is left out: a Run
+% never presents it, and its Duration is a loop-block length.
 lines  = strings(0, 1);
 isiMin = obj.ISI(1);
 for i = 1:numel(obj.StimPlayObjs)
     sp = obj.StimPlayObjs(i);
+    if stimgen.StimPlayer.is_continuous(sp.CurrentStimObj)
+        continue
+    end
     longest = 0;
     for k = 1:numel(sp.StimObj)
         d = double(sp.StimObj(k).Duration);

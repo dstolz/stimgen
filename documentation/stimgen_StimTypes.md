@@ -20,6 +20,7 @@ of the onset/offset ramp from a catalog of window functions -- see
 | [`Tone`](#tone) | Pure sine tone | `"tone"` | `"absmax"` |
 | [`Noise`](#noise) | Band-limited Gaussian noise | `"filter"` | `"rms"` |
 | [`AMnoise`](#amnoise) | Sinusoidally amplitude-modulated noise | `"filter"` | `"rms"` |
+| [`AM`](#am) | The sinusoidal modulator of `AMnoise` on its own, with no carrier | `"filter"` | `"rms"` |
 | [`AttackModNoise`](#attackmodnoise) | Attack/decay-shaped modulated noise | `"filter"` | `"rms"` |
 | [`FMtone`](#fmtone) | Sinusoidally frequency-modulated tone | `"filter"` | `"absmax"` |
 | [`ClickTrain`](#clicktrain) | Periodic train of rectangular clicks | `"click"` | `"absmax"` |
@@ -28,13 +29,16 @@ of the onset/offset ramp from a catalog of window functions -- see
 | [`DMR`](#dmr) | Dynamic moving ripple and ripple noise, for STRF estimation | `"filter"` | `"rms"` |
 | [`SoundFile`](#soundfile) | Playback of a catalog of sound files | overridden per instance (`CalibrationMode`) | overridden per instance (`LevelReference`) |
 | [`Patch`](stimgen_Patch.md) | User-built graph of components; see below | overridden per instance (`CalibrationMode`) | overridden per instance (`LevelReference`) |
+| [`ContinuousTone`](stimgen_continuous.md) | Continuously playing tone: a seamless loop with its own sound-card playback | `"tone"` | `"absmax"` |
+| [`ContinuousNoise`](stimgen_continuous.md) | Continuously playing band-limited noise, likewise | `"filter"` | `"rms"` |
 | [`BackgroundAM`](#backgroundam) | Amplitude modulation **of an ongoing background** | `"filter"` | `"rms"` (carrier-referenced) |
 | [`BackgroundGap`](#backgroundgap) | A gap (or level decrement) **in an ongoing background** | `"filter"` | `"rms"` (carrier-referenced) |
 | [`BackgroundFM`](#backgroundfm) | Frequency modulation **of an ongoing tone** | `"filter"` | `"rms"` (carrier-referenced) |
 
-Every class above the last three can also be *embedded in* an ongoing background (a
-tone in noise) by setting the inherited `Background` properties; the last three are a
-change made *to* the background and add nothing. Both are covered in
+Every class above the last three, other than the two continuous ones, can also be
+*embedded in* an ongoing background (a tone in noise) by setting the inherited
+`Background` properties; the last three are a change made *to* the background and add
+nothing. A continuous stimulus is itself the ongoing sound and takes no background. Both are covered in
 [stimgen_Background.md](stimgen_Background.md).
 
 `CalibrationType` selects which LUT `apply_calibration` looks up and which property
@@ -142,7 +146,10 @@ intermediate signal).
 | `AMDepth` | yes | modulation depth, 0–1 |
 | `AMRate` | yes | Hz |
 | `OnsetPhase` | yes | degrees, modulator phase at t=0 |
-| `EnvelopeOnly` | no | play the modulator alone (no carrier) — useful for verifying envelope shape |
+
+To see or play the modulator alone, use [`stimgen.AM`](#am), which is the same envelope
+with no carrier. (`AMnoise` used to carry an `EnvelopeOnly` switch for this; it has been
+removed, and older banks that still carry it load with the field ignored.)
 
 Inherits `HighPass`/`LowPass` and the filter settings from `Noise`. The modulated waveform is
 rms-normalized before calibration, so the rms of the delivered waveform does not depend
@@ -150,6 +157,25 @@ on `AMDepth`; no separate power compensation is needed. (An earlier `ApplyViemei
 option scaled the envelope by a constant that this normalization divided straight back
 out, so it never changed the output; it has been removed, and older banks that still
 carry it load with the field ignored.)
+
+## AM
+
+The sinusoidal amplitude-modulation envelope by itself — `AMnoise` without its noise.
+
+- [+stimgen/AM.m](../+stimgen/AM.m)
+
+| Property | Vectorizable | Meaning |
+| --- | --- | --- |
+| `AMDepth` | yes | modulation depth, 0–1 |
+| `AMRate` | yes | Hz |
+| `OnsetPhase` | yes | degrees, envelope phase at t=0 (180 starts at the minimum) |
+
+The waveform runs between `1 - AMDepth` and 1. Its two uses are checking an envelope's
+shape and serving as the modulator of a continuous stimulus (`EnvelopeSourceClass = "AM"`,
+see [stimgen_continuous.md](stimgen_continuous.md)). `stimgen.AM.envelope(t, depth, rate,
+phaseDeg)` is the formula itself, and is what `AMnoise` multiplies its carrier by. With no
+spectrum to equalize, calibration applies the level scaling only, never the equalization
+filter.
 
 ## AttackModNoise
 

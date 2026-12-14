@@ -151,6 +151,18 @@ switch string(ME.identifier)
             "Natural sounds have a high crest factor, so the peak exceeds 10 V well before the RMS level does. Lower Sound Level." + newline + newline + ...
             string(ME.message) ...
         ];
+    case "stimgen:continuous:Stream:UnsupportedSampleRate"
+        messageText = "The sound card cannot run at this stimulus Fs. Set Fs to a sound-card rate such as 44100, 48000, 88200 or 96000 Hz. The stimgen default of 97656.25 Hz is a TDT rate and will not open.";
+    case "stimgen:continuous:Stream:NoCarrier"
+        messageText = "The continuous stimulus has no waveform yet. Edit a parameter, or reselect it in the bank, to generate one.";
+    case "stimgen:continuous:Stream:InvalidCarrier"
+        messageText = "The generated waveform contained no finite samples, so it cannot be streamed. Check the stimulus parameters.";
+    case "stimgen:continuous:Playable:BadEnvelopeSource"
+        messageText = "The selected envelope source class could not be created. Choose a different stimulus type as the modulator.";
+    case "stimgen:ContinuousNoise:EmptyBand"
+        messageText = "The requested noise band is narrower than the loop's frequency resolution. Increase Loop Block (the loop length) or widen the band.";
+    case "stimgen:ContinuousNoise:InvalidBand"
+        messageText = "Low Pass Fc must be greater than High Pass Fc.";
     case "stimgen:Patch:CycleDetected"
         messageText = [ ...
             "That connection would create a feedback loop." + newline + ...

@@ -66,6 +66,22 @@ if nBg > 0
         'played by a presenter that supports one.'], nBg);
 end
 
+% A continuous stimulus is not a trial: the Run goes past it, and its
+% repetitions are not in the run's total.
+nCont = 0;
+if ~isempty(obj.StimPlayObjs)
+    nCont = nnz(arrayfun(@(sp) stimgen.StimPlayer.is_continuous(sp.CurrentStimObj), ...
+        obj.StimPlayObjs));
+end
+if nCont > 0
+    stimgen.util.vprintf(0, 1, ['StimPlayer: %d bank item(s) are continuous stimuli, ' ...
+        'which a Run does not present.'], nCont);
+    issues(end+1, 1) = sprintf(['%d bank item(s) are continuous stimuli. A Run does not ' ...
+        'present them and does not count their Reps: a continuous stimulus plays ' ...
+        'through the sound card on its own, started and stopped with Play or its ' ...
+        'Start button.'], nCont);
+end
+
 proceed = true;
 if isempty(issues) || isempty(obj.hFig) || ~isvalid(obj.hFig)
     return

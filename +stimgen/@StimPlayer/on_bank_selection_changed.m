@@ -129,6 +129,7 @@ stimObj.set_gui_handles(paramHandles);
 obj.update_signal_plot;
 obj.refresh_combo_controls_;
 obj.sync_control_enable_;
+obj.sync_play_button_;
 end
 
 

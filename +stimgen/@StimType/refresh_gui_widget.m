@@ -55,7 +55,13 @@ if isfield(pm, 'tooltip')
 end
 
 if ~isprop(x, 'Value')
-    return % action widget (button): nothing to show
+    % Action widget (button): no value to show, but its caption is metadata
+    % too, and may follow the object's state (Start/Stop on a continuous
+    % stimulus, see stimgen.continuous.Playable).
+    if isa(x, 'matlab.ui.control.Button') && isfield(pm, 'text')
+        x.Text = char(pm.text);
+    end
+    return
 end
 
 scaleValue = stimgen.StimType.display_scale(pm);
