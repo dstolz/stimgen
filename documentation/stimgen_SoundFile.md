@@ -178,8 +178,8 @@ Note that `"None"` leaves an RMS-normalized signal whose peak may exceed 1. That
 ## GUI
 
 `SoundFile` appears in the `StimPlayer` type dropdown automatically —
-`stimgen.StimType.list()` globs `*.m` in `+stimgen/`. (This is also why `SoundFile` must be a loose
-`.m` file rather than an `@SoundFile/` class folder, which the glob would not see.)
+`stimgen.StimType.list()` offers every concrete, non-hidden `StimType` subclass it finds in
+`+stimgen/`, whether a loose `.m` file or a class folder.
 
 Its parameter panel adds two action buttons, using the `'button'` widget type introduced for this
 class:

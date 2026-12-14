@@ -28,9 +28,11 @@ classdef StimTypeTest < matlab.unittest.TestCase
                 testCase.verifyFalse(mc.Abstract, names{k});
                 testCase.verifyTrue(mc < base, names{k});
             end
-            % CapturedSignal is a StimType kept out of the list by living in
-            % a class folder; the helper classes are not StimTypes at all.
+            % CapturedSignal is a StimType kept out of the list by being
+            % declared Hidden; the helper classes are not StimTypes at all.
+            % Patch shows that a class folder is reached like a loose file.
             testCase.verifyFalse(any(strcmp(names, 'CapturedSignal')));
+            testCase.verifyTrue(any(strcmp(names, 'Patch')));
             testCase.verifyFalse(any(strcmp(names, 'StimPlay')));
             testCase.verifyFalse(any(strcmp(names, 'HardwareHost')));
         end

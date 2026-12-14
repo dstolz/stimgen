@@ -1,0 +1,16 @@
+function apply_normalization(obj)
+% apply_normalization(obj)
+% Normalize Signal according to LevelReference.
+%
+% StimType.Normalization is an Abstract Constant, so it cannot vary per
+% instance. A patch can hold anything from a pure tone (where peak
+% normalization is right) to broadband noise (where RMS is), so the choice is
+% a per-instance property and this override honors it. Same reasoning, and the
+% same solution, as stimgen.SoundFile.
+
+if obj.temporarilyDisableSignalMods || isempty(obj.Signal)
+    return
+end
+
+obj.Signal = normalize_to_reference_(obj.Signal, obj.LevelReference);
+end

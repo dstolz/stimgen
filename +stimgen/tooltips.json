@@ -163,6 +163,77 @@
     "SoundLevel": "Target level: dB SPL with rms Level Reference, dB peSPL (peak read as the rms of a sine with the same peak) with peak. Vectorizable for one variant per level. Requires loaded calibration."
   },
 
+  "Patch": {
+    "OutputNode": "The node whose output becomes the stimulus. Every other node only matters through its connections to it.",
+    "EditGraph": "Open the patch editor: add components, connect one node's output to another's parameter, pick the output.",
+    "CalibrationMode": "Filtered = spectrum equalized (best for broadband or mixed patches); Tone = no EQ, level at Anchor Freq; None = normalize only.",
+    "AnchorFrequency": "Calibration reference frequency in Tone mode. 0 = the highest-frequency oscillator or sweep feeding the output, else the spectral centroid.",
+    "LevelReference": "Statistic Sound Level refers to: absmax (largest magnitude, right for tones), rms (noise and mixtures), peak (largest positive excursion).",
+
+    "Constant_Value": "The constant level. Modulatable, so several modulators can be summed here before driving one parameter.",
+
+    "FileSource_FileIndex": "Which catalog entry to play, by position. Vectorize it (e.g. 1:8) to sweep files across variants.",
+    "FileSource_Channel": "Channel to extract from the file. 0 = mix all channels to mono.",
+    "FileSource_Amplitude": "Linear gain. Modulatable: connect a node here to gate or amplitude-modulate the file.",
+
+    "Mixer_In1": "Input 1. Connect a node here with mode Direct to route its output in; 0 when unconnected.",
+    "Mixer_In2": "Input 2. Connect a node here with mode Direct to route its output in; 0 when unconnected.",
+    "Mixer_In3": "Input 3. Connect a node here with mode Direct to route its output in; 0 when unconnected.",
+    "Mixer_In4": "Input 4. Connect a node here with mode Direct to route its output in; 0 when unconnected.",
+    "Mixer_Gain1": "Linear weight applied to input 1 before the sum. 0 leaves the input out.",
+    "Mixer_Gain2": "Linear weight applied to input 2 before the sum. 0 leaves the input out.",
+    "Mixer_Gain3": "Linear weight applied to input 3 before the sum. 0 leaves the input out.",
+    "Mixer_Gain4": "Linear weight applied to input 4 before the sum. 0 leaves the input out.",
+
+    "NoiseSource_HighPass": "Lower edge of the noise passband in Hz. Must be below Low Pass.",
+    "NoiseSource_LowPass": "Upper edge of the noise passband in Hz. Must be above High Pass and below half the sample rate.",
+    "NoiseSource_FilterOrder": "Order of the band-pass FIR. Higher is steeper at the band edges and delays the token by half the order in samples.",
+    "NoiseSource_Amplitude": "Linear gain. Modulate this for AM or ramped/damped noise.",
+    "NoiseSource_Seed": "0 draws a fresh noise token on every render; a fixed seed reproduces the same token.",
+
+    "Oscillator_Frequency": "Frequency in Hz. Modulate this for FM. Vectorizable for one variant per frequency.",
+    "Oscillator_Amplitude": "Linear gain. Modulate this for AM, tremolo or gating.",
+    "Oscillator_Phase": "Starting phase in degrees. Modulatable.",
+    "Oscillator_Offset": "DC offset added to the waveform after scaling by Amplitude. Modulatable.",
+    "Oscillator_Shape": "Waveform of one cycle: sine, square, triangle or sawtooth.",
+
+    "PulseTrain_Rate": "Pulses per second. 0 emits one pulse spanning the whole duration.",
+    "PulseTrain_Width": "Pulse width in ms. Ignored for the ramped shape, which fills its period.",
+    "PulseTrain_Shape": "Shape of each pulse: rect, cos2 (raised cosine) or ramped (skewed by Z, filling the period).",
+    "PulseTrain_Z": "Ramped-shape skew: negative ramps up, positive damps down.",
+    "PulseTrain_Polarity": "Sign of the pulses: all positive, alternating, or all negative.",
+    "PulseTrain_Amplitude": "Linear gain. Modulatable.",
+    "PulseTrain_OnsetDelay": "Silence before the first pulse, in ms.",
+
+    "Sweep_StartFrequency": "Frequency the sweep starts at, in Hz. Must be below Stop Freq.",
+    "Sweep_StopFrequency": "Frequency the sweep ends at, in Hz. Must be above Start Freq.",
+    "Sweep_ChirpType": "How frequency moves over the duration: log-sine (equal time per octave) or linear.",
+    "Sweep_Amplitude": "Linear gain. Modulatable.",
+
+    "TORC_LowFrequency": "f0: the bottom of the tonotopic axis, 0 octaves.",
+    "TORC_Bandwidth": "Octaves spanned above Low Frequency. Carriers fill [0,Bandwidth).",
+    "TORC_ComponentsPerOctave": "Carrier density. Raising it costs render time but not level.",
+    "TORC_ComponentMode": "Range: one density, every rate in a band. Explicit: listed (rate, density) pairs.",
+    "TORC_RippleDensity": "Range mode. Signed: positive moves downward, negative upward.",
+    "TORC_LowestRate": "Range mode. Snapped to a multiple of 1/T, and raised to 1/T if below it.",
+    "TORC_HighestRate": "Range mode. Snapped to the nearest multiple of 1/T.",
+    "TORC_ComponentRates": "Explicit mode. Positive rates, e.g. 10 20 30 40 or 4:4:24.",
+    "TORC_ComponentDensities": "Explicit mode. Signed densities; a shorter list is recycled across the rates.",
+    "TORC_ModulationDepth": "Peak-to-peak excursion of the dynamic spectrum about the mean level.",
+    "TORC_NumPeriods": "Ripple periods within the patch duration. T = Duration / this.",
+    "TORC_RandomizeRipplePhase": "Flattens the envelope so more power fits in the dynamic range.",
+    "TORC_Seed": "0 draws fresh phases on every render; a fixed seed reproduces them. Vectorize it for phase averaging.",
+    "TORC_Amplitude": "Linear gain. Modulate this to gate or amplitude-modulate the TORC."
+  },
+
+  "PatchEditor": {
+    "AutoLayout": "Arrange nodes left to right by graph depth.",
+    "ExpressionField": "Accepts an expression or a vector literal, e.g. [1000 2000 4000]; a vector creates variants.",
+    "DurationField": "Accepts an expression or a vector literal, e.g. [50 100 200]; a vector creates variants.",
+    "PowerCompensate": "Equalize power across AM depths (Viemeister correction).",
+    "PlayBtn": "Play the finished stimulus output through the computer speakers."
+  },
+
   "StimPlayer": {
     "StimTypeDD": "Stimulus class to create with Add Stim. Lists all classes in stimgen package.",
     "AddBtn": "Add selected stimulus type to the bank (Ctrl+N).",

@@ -1,4 +1,4 @@
-classdef CapturedSignal < stimgen.StimType
+classdef (Hidden) CapturedSignal < stimgen.StimType
 
     % obj = stimgen.CapturedSignal(waveform, fs)
     % obj = stimgen.CapturedSignal(waveform, fs, Name, Value, ...)
@@ -29,10 +29,9 @@ classdef CapturedSignal < stimgen.StimType
     % stimgen.SoundFile derives it from the selected file, so Time, N and
     % Signal always agree.
     %
-    % This class lives in a class folder rather than as a loose +stimgen/*.m
-    % file so that stimgen.StimType.list() does not glob it: a recording is not
-    % a stimulus and must never be offered in a stimulus dropdown. See
-    % @StimType/list.m, which reaches only the loose files.
+    % The class is declared Hidden so that stimgen.StimType.list() does not
+    % offer it: a recording is not a stimulus and must never appear in a
+    % stimulus dropdown. See @StimType/list.m, which skips a Hidden class.
     %
     % Not a persistence format. Waveform is deliberately absent from
     % UserProperties -- a vector there would be read as a variant axis and

@@ -20,7 +20,7 @@ application can drive it through the two abstract interfaces described below.
 ## Requirements
 
 - MATLAB R2021a or newer
-- Signal Processing Toolbox (calibration filter design and spectral analysis)
+- Signal Processing Toolbox (required)
 - Audio Toolbox (only for sound-card playback/preview)
 
 ## Installation
@@ -30,11 +30,6 @@ folder itself, which MATLAB resolves as a package:
 
 ```matlab
 addpath('C:\src\stimgen')
-```
-
-```
-stimgen/            <- add this to the path
-  +stimgen/         <- the package; do not add directly
 ```
 
 Verify:
@@ -76,12 +71,14 @@ stimgen.calibration.CalibrationGui
 | `stimgen.TORC` | Temporally orthogonal ripple combination (Klein et al. 2000) |
 | `stimgen.DMR` | Dynamic moving ripple and ripple noise (Escabí & Schreiner 2002) |
 | `stimgen.SoundFile` | Playback of a catalog of sound files (vocalizations, natural sounds), one variant per file |
+| `stimgen.Patch` | A signal graph built from reusable components (oscillator, noise, pulse train, mixer, ...), edited in `stimgen.PatchEditor` |
 
 All derive from `stimgen.StimType`, which handles gating, normalization,
 calibration, and variant expansion. To add a stimulus type, subclass
 `stimgen.StimType` and implement `update_signal`. See
-[`documentation/stimgen_StimTypes.md`](documentation/stimgen_StimTypes.md) and
-[`documentation/stimgen_SoundFile.md`](documentation/stimgen_SoundFile.md).
+[`documentation/stimgen_StimTypes.md`](documentation/stimgen_StimTypes.md),
+[`documentation/stimgen_SoundFile.md`](documentation/stimgen_SoundFile.md) and
+[`documentation/stimgen_Patch.md`](documentation/stimgen_Patch.md).
 
 ## Calibration
 

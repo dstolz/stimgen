@@ -297,9 +297,8 @@ acquisition say the same things about it.
 
 Two things about it are deliberate and easy to trip over:
 
-- It lives in a **class folder** rather than as a loose `+stimgen/*.m` file so that
-  `StimType.list()` does not glob it. A recording is not a stimulus and must never appear
-  in a stimulus dropdown.
+- It is declared **`classdef (Hidden)`** so that `StimType.list()` does not offer it.
+  A recording is not a stimulus and must never appear in a stimulus dropdown.
 - `Waveform` is **absent from `UserProperties`**, because that is what
   `get_variant_source_values_` scans for variant axes — a record of a million samples
   would otherwise become a million variant combinations. The consequence is that it does

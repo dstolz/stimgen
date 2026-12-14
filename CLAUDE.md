@@ -25,6 +25,9 @@ t = stimgen.Tone; t.Frequency = 4000; t.update_signal; t.plot   % smoke test
 stimgen.StimPlayer                        % bank editor/player (offline = speaker preview only)
 stimgen.calibration.CalibrationGui        % offline: inspect/load a .esgc
 stimgen.SpotCheck                         % offline: load/inspect a stimulus; Run needs an adapter
+
+p = stimgen.Patch.preset("PulsedTone"); p.update_signal; p.plot % composable stimulus
+stimgen.PatchEditor(p)                    % drag-and-drop graph editor
 ```
 
 After editing a classdef, MATLAB caches the old definition. `clear classes` (or restart) before
@@ -49,6 +52,11 @@ variant system, serialization, and GUI generation; subclasses only synthesize a 
 `SoundFile` is the exception that reads rather than synthesizes: it owns a catalog of sound files, uses a vectorizable
 `FileIndex` as its variant axis, and derives `Duration` from the selected file.
 
+**Composable stimuli** — `stimgen.Patch` (in `@Patch/`) is a StimType whose signal chain is a graph
+of `stimgen.components` nodes, where a connection routes one node's output into another node's
+*parameter*. That covers AM, FM, pulsed, gated and mixed stimuli without a class per combination.
+`stimgen.PatchEditor` (in `@PatchEditor/`) is the drag-and-drop graph editor. See
+`documentation/stimgen_Patch.md`. Its one structural trick is described under **Flattening** below.
 **Ongoing backgrounds** — every `StimType` can be *embedded in* a sound a presenter plays
 continuously (`Background` = `"None"`/`"Noise"`/`"Tone"`, `BackgroundLevel`, band or frequency,
 loop duration, seed). stimgen defines and calibrates the background and never plays it
@@ -140,8 +148,8 @@ preview still works. New hardware support means a new `HwAdapter` subclass, neve
 
 ## Conventions that will bite you
 
-**Class-folder layout.** `@StimType/`, `@StimPlayer/`, `@StimCalibration/`, `@Engine/` and
-`+calibration/@CalibrationGui/` each hold one method per file, declared as signature-only lines in
+**Class-folder layout.** `@StimType/`, `@StimPlayer/`, `@StimCalibration/`, `@Engine/`, `@Patch/`,
+`@PatchEditor/` and `+calibration/@CalibrationGui/` each hold one method per file, declared as signature-only lines in
 the classdef (only constructors, destructors and property get/set methods stay inline). When adding
 a method you must add both the file and its declaration. A trailing underscore
 (`select_variant_index_`, `commit_cal_data_`) marks a private/protected helper; in `StimPlayer` and
@@ -149,7 +157,7 @@ a method you must add both the file and its declaration. A trailing underscore
 method file share the class's access, so they may call private methods. A utility that needs no
 object goes in the class's `private/` folder (`@CalibrationGui/private/` holds the row builders and
 the parameter-dialog functions). Shared GUI plumbing lives outside both windows:
-`stimgen.util.recent_paths` (Recent submenus) and `stimgen.calibration.SettingsDialog` (the Options
+`stimgen.util.recent_paths` (Recent submenus, `PatchEditor`'s included) and `stimgen.calibration.SettingsDialog` (the Options
 windows); report text for a measurement lives on `Engine` (`background_report`,
 `conduction_delay_report`) next to `describe`.
 
@@ -230,8 +238,9 @@ metadata appears in `StimPlayer` with no player-side changes.
 lists only what its type uses). An edit that changes that set rebuilds the panel in both
 generators — `interpret_gui` (delete the grid, `create_gui` into its container) and
 `set_prop_` (`on_bank_selection_changed`) — last in the callback, since it deletes the widget
-that fired it. A `group` name must be in `group_prop_meta`'s `GROUP_ORDER` or its rows are
-silently not shown.
+that fired it. `group_prop_meta` orders the sections `Waveform`, any custom groups (in the order
+`propMeta` first names them — a `Patch` node's section is one), then `Level`, `Timing`,
+`Background`, `Variant`. A misspelled canonical name therefore shows up as a section of its own.
 
 Widget types are `numeric`, `text`, `checkbox`, `dropdown`, and `button`. A `button` entry is an
 *action*, not a property: its field name is only a widget `Tag` (it need not name a real property),
@@ -263,16 +272,52 @@ this for their own controls and toolbars, as does `@SpotCheck/build_ui_.m`. An u
 than erroring, so a missing tooltip never blocks a GUI. The file is cached and re-read on change,
 so edits take effect without `clear functions`.
 
-**Class discovery globs filenames, then checks the class.** `StimType.list()` globs `*.m` in
-`+stimgen/` and keeps only what `meta.class` says is a concrete subclass of `StimType` — so a helper
-class such as `LogSink` or `HardwareHost` dropped into that folder is never offered as a stimulus.
-There is no name-based exclusion list (`StimType` and `StimCalibration` live in class folders the
-glob never sees). A new stimulus file in that
-folder is automatically offered in GUI dropdowns. The glob reaches only loose files, so a `StimType` subclass
-that must *not* be offered as a stimulus goes in a class folder — there is no list to add it to —
-that is why `stimgen.CapturedSignal` lives in `@CapturedSignal/` despite being a single
-short file. Self-excluding by construction beats a name someone has to remember to add.
+**Class discovery globs names, then checks the class.** `StimType.list()` takes the loose `*.m`
+files in `+stimgen/` and its `@Class` folders, and keeps only what `meta.class` says is a concrete
+subclass of `StimType` that is not declared `Hidden` — so a helper class such as `LogSink` or
+`HardwareHost`, or a class folder such as `@StimPlayer`, is never offered as a stimulus, and
+`@Patch` is. There is no name-based exclusion list. A new stimulus file or class folder is
+automatically offered in GUI dropdowns. A `StimType` subclass that must *not* be offered as a
+stimulus says so itself with `classdef (Hidden)` — there is no list to add it to — which is what
+`stimgen.CapturedSignal` does. (The attribute is not inherited: `StimType` is itself `Hidden`.)
+Self-excluding by construction beats a name someone has to remember to add.
 
+**Flattening (`stimgen.Patch`).** A Patch exposes each component parameter as a *dynamic property*
+named `<NodeLabel>_<ParamName>` (`Osc1_Frequency`), created and destroyed as the graph is edited.
+Everything in this package addresses properties by name through `isprop` and dynamic field access,
+all of which accept dynamic properties — so graph parameters are first-class stimulus parameters
+for free: variants, `toStruct`/`fromStruct`, both GUI generators, expression fields, StimInspector.
+Consequences if you touch this:
+
+- The separator must stay `_`. A dot would be stripped by `rewrite_qualified_property_refs_`, and
+  would not be a legal identifier or struct fieldname.
+- `Patch.propMeta` must set `widget` explicitly on every entry. `resolve_widget_type` falls back to
+  `metaclass(obj).PropertyList`, which never contains dynamic properties.
+- `create_listeners` only walks `metaclass(obj).PropertyList`, so `Patch.rebuild_params_` attaches
+  its own `PostSet` listener per dynamic property.
+- `Graph` is first in `UserProperties`: every restore path assigns in that order, and the nodes
+  must exist before their parameters can be written. Same reason as `SoundFile.Catalog`.
+- `rebuild_params_` rewrites `UserProperties` on every topology change, so it re-appends
+  `StimType.BackgroundProperties` itself; the constructor's one-time append would not survive.
+- The constructor cannot hand a graph parameter to the `StimType` constructor, which screens
+  names before the graph exists. It splits its arguments: declared properties (`Graph` among them)
+  go to the base constructor, graph parameters are assigned afterwards. The default one-oscillator
+  graph is installed only when the caller gave no `Graph`.
+- A component declares no tooltip text. Each parameter's hover text is the `Patch` section's
+  `<Kind>_<Param>` key in `tooltips.json` (`Oscillator_Frequency`), looked up by `Patch.propMeta`;
+  the editor's inspector reads the same `propMeta` entry. A new component needs those keys.
+- Each node is its own panel section, a *custom group* (`"Osc1 (Oscillator)"`), which
+  `group_prop_meta` places between `Waveform` and `Level`.
+- `Patch.apply_calibration` follows `SoundFile`'s: `assert_filter_rate`, `filter_aligned`, then
+  `compute_adjusted_voltage("filter", value, level)`, and `Engine.LutRmsPerVolt` when
+  `LevelReference` is `"rms"`. The normalization rule is one private function,
+  `@Patch/private/normalize_to_reference_.m`.
+
+**Errors thrown inside a property listener become warnings.** `onPropertyChanged` regenerates the
+signal, so anything `update_signal` raises is downgraded and never reaches the caller. Two places
+account for this: `Patch.validate_graph_` rejects cycles at *assignment* time rather than at render,
+and `StimPlayer`'s `set_prop_` captures the previous value and rolls it back when the regeneration
+that follows an assignment fails.
 **A vector property in `UserProperties` is a variant axis.** `get_variant_source_values_` scans
 `UserProperties` and treats anything with `numel > 1` as a combination axis, so a property holding
 bulk data — `CapturedSignal.Waveform`, a whole recording — must be left out of it or a million
@@ -399,8 +444,8 @@ voltage must go through the table's value too.
 unit-amplitude tone and solves for the drive that gives `normative_db`, so a tone/swept-sine table
 voltage `V` is a sine's peak and that sine's rms is `V/sqrt(2)`. A peak-normalized (`absmax`)
 stimulus is scaled to `V`; an rms-normalized one (`Noise`, `AMnoise`, `AttackModNoise`, `TORC`,
-`DMR`, `SoundFile` with `LevelReference = "rms"`) is scaled to `V * Engine.LutRmsPerVolt`, the same rms.
-`apply_calibration`, `SoundFile.apply_calibration` and `filter_level_reference` read that constant;
+`DMR`, `SoundFile` or `Patch` with `LevelReference = "rms"`) is scaled to `V * Engine.LutRmsPerVolt`, the same rms.
+`apply_calibration`, `SoundFile.apply_calibration`, `Patch.apply_calibration` and `filter_level_reference` read that constant;
 do not restate it. Scaling an rms-normalized waveform to `V` itself played it 3.01 dB high, which is
 what `tests/LevelConventionTest.m` pins down (offline on a flat table, and through the simulated rig
 the way SpotCheck measures).
@@ -493,6 +538,7 @@ becomes unconstructable. See `documentation/stimgen_logging.md`.
 
 - `.esgc` — calibration data (`Engine.save`/`Engine.load`). Legacy `.sgc` is not supported.
 - `.spl` — stimulus banks (`StimPlayer.save_bank`/`load_bank`).
+- `.spatch` — a single `stimgen.Patch` (`PatchEditor`'s File menu; `save_patch_`/`load_patch_`).
 - `.eprot` — host protocol files; loaded only through `HardwareHost.loadProtocol`.
 - `+stimgen/tooltips.json` — the tooltip catalog, read only through `stimgen.util.tooltip`. Ships
   with the package; a copy of `+stimgen/` without it loses all hover help.
@@ -511,4 +557,6 @@ application's hardware circuit must expose to support hardware-triggered playbac
 ## Documentation
 
 `documentation/` holds per-class guides; `stimgen_overview.md` is the entry point. Keep them in
-sync when changing public behavior.
+sync when changing public behavior. A new stimulus class needs a row in the summary table and a
+section in `stimgen_StimTypes.md`; a new component needs a row in the component table in
+`stimgen_Patch.md`.

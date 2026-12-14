@@ -127,7 +127,7 @@ None of them advances the variant selection; all describe the waveform currently
 
 ## Modulations of the background
 
-`stimgen.BackgroundModulation` is the abstract base (in a class folder, so
+`stimgen.BackgroundModulation` is the abstract base (abstract, so
 `StimType.list()` does not offer it). Three rules hold for its subclasses:
 
 - **The gate shapes the modulation, not the carrier.** `WindowDuration`/`WindowFcn`

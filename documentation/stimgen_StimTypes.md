@@ -27,6 +27,7 @@ of the onset/offset ramp from a catalog of window functions -- see
 | [`TORC`](#torc) | Temporally orthogonal ripple combination, for STRF estimation | `"filter"` | `"rms"` |
 | [`DMR`](#dmr) | Dynamic moving ripple and ripple noise, for STRF estimation | `"filter"` | `"rms"` |
 | [`SoundFile`](#soundfile) | Playback of a catalog of sound files | overridden per instance (`CalibrationMode`) | overridden per instance (`LevelReference`) |
+| [`Patch`](stimgen_Patch.md) | User-built graph of components; see below | overridden per instance (`CalibrationMode`) | overridden per instance (`LevelReference`) |
 | [`BackgroundAM`](#backgroundam) | Amplitude modulation **of an ongoing background** | `"filter"` | `"rms"` (carrier-referenced) |
 | [`BackgroundGap`](#backgroundgap) | A gap (or level decrement) **in an ongoing background** | `"filter"` | `"rms"` (carrier-referenced) |
 | [`BackgroundFM`](#backgroundfm) | Frequency modulation **of an ongoing tone** | `"filter"` | `"rms"` (carrier-referenced) |
@@ -40,6 +41,12 @@ change made *to* the background and add nothing. Both are covered in
 supplies the key — see [Calibration coupling](../CLAUDE.md) in the repo root guide.
 `Normalization` selects how the raw waveform is scaled before calibration:
 `"absmax"` normalizes to the signal's peak, `"rms"` normalizes to its RMS.
+
+Every class below is a **fixed recipe**: its signal chain is decided by the class. If
+you want to combine features — a modulator driving a carrier's amplitude or frequency,
+a pulse train gating a tone, several sources mixed together — use
+[`stimgen.Patch`](stimgen_Patch.md), which builds the chain from reusable components you
+wire together. `Patch` is additive; nothing below changes because of it.
 
 ## Tone
 
@@ -261,6 +268,11 @@ optimizing stimulus design*, J Comput Neurosci 9:85–111; equation numbers belo
 the source refer to that paper.
 
 - [+stimgen/TORC.m](../+stimgen/TORC.m)
+
+There is also a `TORC` **patch component**, which puts the same synthesis on a
+`stimgen.Patch` node so it can be gated, mixed or amplitude-modulated against other
+sources — see [stimgen_Patch.md](stimgen_Patch.md#torc-nodes) for the three ways it
+differs from this class.
 
 | Property | Vectorizable | Meaning |
 | --- | --- | --- |
@@ -716,7 +728,7 @@ A noise background is refused (`stimgen:BackgroundFM:NeedsToneBackground`). Unli
 
 ## Adding a new stimulus type
 
-A new class in `+stimgen/` (loose `.m` file, not a class folder) is picked up
+A new class in `+stimgen/` (a loose `.m` file or an `@Class` folder) is picked up
 automatically by `stimgen.StimType.list()` and appears in `StimPlayer`'s type
 dropdown with no player-side changes, provided it implements `update_signal` per the
 [lifecycle contract](stimgen_StimType.md#signal-update-lifecycle) and defines clean

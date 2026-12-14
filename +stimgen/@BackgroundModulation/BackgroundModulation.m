@@ -37,8 +37,7 @@ classdef (Abstract) BackgroundModulation < stimgen.StimType
     %     stimgen.util.level_request passes it on so a level check does not
     %     read it as a calibration error.
     %
-    % Kept in a class folder so StimType.list() -- which globs loose files --
-    % cannot offer the abstract base as a stimulus.
+    % StimType.list() never offers it as a stimulus: the class is Abstract.
 
     properties (Constant)
         % Declared once for the family: neither can follow the Background
