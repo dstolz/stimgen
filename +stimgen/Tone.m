@@ -86,6 +86,17 @@ classdef Tone < stimgen.StimType
             end
             tf = double(p(1)) == 0;
         end
+
+        function gen = open_block_generator(obj, varargin)
+            % gen = open_block_generator(obj, Name = Value, ...)
+            % A stimgen.stream.ToneGenerator: this tone as one continuing
+            % waveform, block by block (see that class for the options).
+            if ~strcmp(class(obj), 'stimgen.Tone')
+                gen = open_block_generator@stimgen.StimType(obj);
+                return
+            end
+            gen = stimgen.stream.ToneGenerator(obj, varargin{:});
+        end
         
     end
 
