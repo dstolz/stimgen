@@ -285,6 +285,7 @@ classdef (Hidden) StimType < handle & matlab.mixin.Heterogeneous & matlab.mixin.
         set_gui_handles(obj, handleStruct)                                        % Register widgets built by a host GUI
         notify_gui_changed(obj, propName, value)                                  % Public entry point to the on_gui_changed hook
         refresh_gui_widget(obj, propName)                                         % Re-apply propMeta to a live widget and its label
+        gen = open_block_generator(obj, varargin)                                 % Successive-block generator for streaming (default: NotStreamable)
     end % methods (public external)
 
     % --- Public but hidden: shared with the StimPlayer bank editor ---

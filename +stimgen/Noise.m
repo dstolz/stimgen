@@ -114,6 +114,30 @@ classdef Noise < stimgen.StimType
             obj.apply_gate;
         end
 
+        function b = band_filter_taps(obj)
+            % b = band_filter_taps(obj)
+            % The band-pass taps update_signal would use for the active
+            % HighPass, LowPass and Fs, through the same design and the same
+            % cache (design_band_filter_), so a stream and a one-shot record
+            % share one filter. Reads the active combination without
+            % advancing the variant selection.
+            b = obj.design_band_filter_(double(obj.active_value_("HighPass")), ...
+                double(obj.active_value_("LowPass")), double(obj.Fs));
+        end
+
+        function gen = open_block_generator(obj, varargin)
+            % gen = open_block_generator(obj, Name = Value, ...)
+            % A stimgen.stream.NoiseGenerator: this noise as one continuing
+            % process, block by block (see that class for the options).
+            % AMnoise and AttackModNoise inherit this method but are
+            % modulated, so only a plain Noise is streamable.
+            if ~strcmp(class(obj), 'stimgen.Noise')
+                gen = open_block_generator@stimgen.StimType(obj);
+                return
+            end
+            gen = stimgen.stream.NoiseGenerator(obj, varargin{:});
+        end
+
     end
 
     methods (Access = protected)
