@@ -82,6 +82,44 @@ classdef ShapedFilterTest < matlab.unittest.TestCase
             testCase.verifyFit_(stimgen.calibration.TargetShape.bandpass([2000 8000], 12));
         end
 
+        function feedbackConvergesOverSeveralIterations(testCase)
+            % The rig's response tilts by 2 dB/octave after the speaker has
+            % been measured: +/-5 dB across the five-octave band, unknown to
+            % the first design. Only the measure-and-correct loop can remove
+            % it, half of what is left per pass (StepFraction 0.5).
+            [eng, rig] = testCase.engine_();
+            rig.TiltDbPerOctave = 2;
+            rig.TiltAfterPlays  = 1;
+            target = stimgen.calibration.TargetShape.bandpass([2000 8000], 12);
+            tol = 1.5;
+            r = eng.fit_shaped_filter(target, testCase.Fast{:}, 'ToleranceDb', tol, ...
+                'StepFraction', 0.5, 'MaxIterations', 8);
+            f = r.fit;
+            h = f.history_max_error_db;
+            note = sprintf('history [%s] dB, stop "%s", limits [%s]', ...
+                num2str(h, '%.2f '), f.stopReason, strjoin(f.limitsHit, ', '));
+
+            % The first filter is off by about the tilt it could not know of.
+            testCase.verifyGreaterThan(h(1), 3.5, note);
+            testCase.verifyLessThan(h(1), 7, note);
+            % It took several passes, each better than the last, to converge.
+            testCase.verifyGreaterThanOrEqual(f.iterations, 3, note);
+            testCase.verifyLessThan(f.iterations, 8, note);
+            testCase.verifyTrue(all(diff(h) < 0), note);
+            testCase.verifyGreaterThan(h(2), tol, note);
+            testCase.verifyEqual(f.stopReason, "converged", note);
+            testCase.verifyTrue(f.passed, note);
+            % The last pass is the one kept, and the only one within tolerance.
+            testCase.verifyEqual(f.iteration, f.iterations, note);
+            testCase.verifyEqual(f.max_error_db, h(end), note);
+            testCase.verifyLessThanOrEqual(h(end), tol, note);
+            testCase.verifyTrue(all(h(1:end-1) > tol), note);
+            % One acquisition for the speaker and one per iteration.
+            testCase.verifyEqual(rig.PlayCount, 1 + f.iterations);
+            testCase.verifyEmpty(f.limitsHit, note);
+            testCase.verifyLessThanOrEqual(rig.PeakPlayed, eng.ExcitationVoltage * (1 + 1e-9));
+        end
+
         function measureOnlyStoresNothing(testCase)
             [eng, rig] = testCase.engine_();
             r = eng.fit_shaped_filter(stimgen.calibration.TargetShape.lowpass(4000, 24), ...
