@@ -19,7 +19,7 @@ lookup table and is what stimuli are calibrated through; it is never modified he
 
 From the calibration app: **Tools > Filter Shaper...**, or the toolbar button. It opens on the
 calibration window's engine and hardware, and its runs go through that window's busy state: the
-calibration controls lock, either window's Stop stops the fit, and a fit marks the calibration unsaved.
+calibration controls lock, the calibration window's Stop aborts the fit, and a fit marks the calibration unsaved.
 
 Standalone:
 
@@ -53,7 +53,15 @@ is the low-pass corner or the high edge of a band-pass.
    (`StepFraction`, bounded by `MaxStepDb`), and redesigns.
 
 It stops when the worst error is within `ToleranceDb` (`converged`), after `MaxIterations`
-(`maxIterations`), or when the limits leave nothing to change (`limited`). The best iteration is kept.
+(`maxIterations`), when the limits leave nothing to change (`limited`), or when you stop it
+(`stoppedEarly`). The best iteration is kept.
+
+**Stopping early.** If the match on screen is already good enough, **Stop** (`FilterShaper.stop`,
+`Engine.finish_early`) ends the loop: the measurement in progress completes, no further filter is
+designed, and the best iteration so far is stored like any other fit. Pressed before any filter has
+been measured, the run ends with the speaker's response and stores nothing. **Abort**
+(`FilterShaper.abort`, `Engine.cancel`) is the other way out: it discards the run and leaves the
+calibration as it was.
 A fit that does not reach tolerance is still stored, with `passed = false`.
 
 **How the error is judged.** Within `JudgeDepthDb` (default 40 dB) of the passband the measured shape
@@ -98,7 +106,7 @@ Points where a limit held the correction are reported (`fit.limited`, `fit.limit
 plot, a line in the report). A target the limits put out of reach finishes failed rather than being
 forced.
 
-The run is atomic: an error, an abort or Stop leaves the calibration exactly as it was.
+The run is atomic: an error, a protection abort or Abort leaves the calibration exactly as it was.
 
 ## The window
 
@@ -123,10 +131,11 @@ the same plots from the stored record.
 | --- | --- |
 | Measure Speaker | one chirp; shows the speaker against the target; stores nothing |
 | Fit | the loop above |
-| Stop | stops at the next acquisition |
+| Stop | ends the fit early and keeps the best filter so far |
+| Abort | stops at the next acquisition and discards the run |
 | Export Filter... | `.mat` with `coefficients`, `sampleRate`, `grpDelay` and the full record |
 | Copy Taps | taps to the clipboard |
-| Save .esgc... | the calibration with the fitted filter in it |
+| Save... | the calibration with the fitted filter in it, as a `.esgc` |
 
 ## Headless
 

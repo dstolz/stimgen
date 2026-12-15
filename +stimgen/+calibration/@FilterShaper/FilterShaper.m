@@ -75,6 +75,7 @@ classdef FilterShaper < handle
         results = measure(obj)
         results = fit(obj)
         stop(obj)
+        abort(obj)
         ffn = export_filter(obj, ffn)
         ffn = save_calibration(obj, ffn)
         s = describe(obj)

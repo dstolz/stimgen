@@ -67,6 +67,7 @@ hasFilter = ~isempty(obj.Results) && ~isempty(obj.Results.filter);
 h.MeasureBtn.Enable = on_off_(idle && online);
 h.FitBtn.Enable     = on_off_(idle && online);
 h.StopBtn.Enable    = on_off_(~idle);
+h.AbortBtn.Enable   = on_off_(~idle);
 h.ExportBtn.Enable  = on_off_(idle && hasFilter);
 h.CopyBtn.Enable    = on_off_(idle && hasFilter);
 h.SaveBtn.Enable    = on_off_(idle && eng.IsCalibrated);

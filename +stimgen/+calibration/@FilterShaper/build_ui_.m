@@ -74,7 +74,7 @@ obj.handles.Opt = opt;
 
 % Actions
 bg = uigridlayout(left);
-bg.ColumnWidth = {'1x', '1x', '1x'};
+bg.ColumnWidth = {'1.5x', '0.8x', '1x', '1x'};
 bg.RowHeight   = {26, 26};
 bg.Padding     = [0 0 0 0];
 bg.RowSpacing  = 4;
@@ -85,11 +85,13 @@ obj.handles.FitBtn = uibutton(bg, 'Text', 'Fit', 'FontWeight', 'bold', ...
     'Tooltip', tip('FitBtn'), 'ButtonPushedFcn', @(~,~) on_run_(obj, false));
 obj.handles.StopBtn = uibutton(bg, 'Text', 'Stop', ...
     'Tooltip', tip('StopBtn'), 'ButtonPushedFcn', @(~,~) obj.stop());
+obj.handles.AbortBtn = uibutton(bg, 'Text', 'Abort', ...
+    'Tooltip', tip('AbortBtn'), 'ButtonPushedFcn', @(~,~) obj.abort());
 obj.handles.ExportBtn = uibutton(bg, 'Text', 'Export Filter...', ...
     'Tooltip', tip('ExportBtn'), 'ButtonPushedFcn', @(~,~) on_action_(obj, @() obj.export_filter()));
 obj.handles.CopyBtn = uibutton(bg, 'Text', 'Copy Taps', ...
     'Tooltip', tip('CopyBtn'), 'ButtonPushedFcn', @(~,~) on_action_(obj, @() copy_taps_(obj)));
-obj.handles.SaveBtn = uibutton(bg, 'Text', 'Save .esgc...', ...
+obj.handles.SaveBtn = uibutton(bg, 'Text', 'Save...', ...
     'Tooltip', tip('SaveBtn'), 'ButtonPushedFcn', @(~,~) on_action_(obj, @() obj.save_calibration()));
 
 % Report

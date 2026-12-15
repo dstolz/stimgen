@@ -314,6 +314,7 @@ classdef Engine < handle
 
     properties (Access = private)
         CancelRequested_ (1,1) logical = false   % set by cancel(); consumed by throw_if_cancelled_
+        FinishRequested_ (1,1) logical = false   % set by finish_early(); read and cleared by fit_shaped_filter
         CancelScopeDepth_ (1,1) double = 0      % >0 inside run_cancellable/refine_lut_; nested reset_cancel_ calls are then no-ops
         RunTic_                     % tic id of the run in progress; [] outside one
         LiveHookFailed_ (1,1) logical = false  % latched by emit_live_ so a broken listener logs once, not per measurement
@@ -377,6 +378,7 @@ classdef Engine < handle
         restore(obj, s, options) % Restore engine state from a serialized struct.
         s = to_struct(obj) % Persistent engine state as a struct (.esgc contents).
         cancel(obj) % Request cancellation of an in-progress calibration run.
+        finish_early(obj) % Ask a shaped-filter fit to stop now and keep its best iteration.
         varargout = run_cancellable(obj, fcn) % Run fcn() as one cancellable operation, however many runs it makes.
         reset_calibration(obj) % Discard acquired calibration data; keeps adapter and parameters.
 

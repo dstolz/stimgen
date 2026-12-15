@@ -24,6 +24,11 @@ function results = fit_shaped_filter(obj, target, options)
 % filters have been tried. The best iteration is the one kept, and the record
 % says whether it passed.
 %
+% STOPPING EARLY. finish_early() ends the loop after the measurement in
+% progress and keeps the best iteration so far, stored as usual with
+% stopReason "stoppedEarly" -- for when the match on screen is already good
+% enough. cancel() is the other way out: it aborts and stores nothing.
+%
 % HOW THE ERROR IS JUDGED. Where the target is within JudgeDepthDb of its
 % passband the measured shape must be within +/-ToleranceDb of it. Deeper in
 % the stopband the measurement is limited by the noise floor and by the
@@ -158,6 +163,8 @@ SWEEP_MARGIN_OCT = 1/6;
 
 obj.assert_adapter_();
 cancelScope = obj.enter_cancel_scope_(); %#ok<NASGU>
+% A request left over from an earlier run must not end this one.
+obj.FinishRequested_ = false;
 
 fs = obj.Fs;
 if ~isfinite(fs) || fs <= 0
@@ -307,7 +314,16 @@ try
     [C, limited, hit, top] = clamp_(T - Ssm, freqs, pass, lim);
     stopReason = "measureOnly";
 
-    for it = 1:options.MaxIterations
+    % Asked to stop while the speaker was being measured: there is no filter
+    % to keep yet, so the run ends as a measurement.
+    nIterations = options.MaxIterations;
+    obj.throw_if_cancelled_();          % pumps the event queue
+    if obj.FinishRequested_ && nIterations > 0
+        nIterations = 0;
+        stopReason  = "stoppedEarly";
+    end
+
+    for it = 1:nIterations
         cap.iteration = it;
         [filt, gd] = design_(obj, C, freqs, fGrid, pass, nCoef, fs, nyq, options.DesignMethod);
         filterDb = filter_db_(filt, freqs, fs);
@@ -373,6 +389,12 @@ try
             stopReason = "maxIterations";
             break
         end
+        obj.throw_if_cancelled_();      % pumps the event queue
+        if obj.FinishRequested_
+            % The operator has what they want: keep the best so far.
+            stopReason = "stoppedEarly";
+            break
+        end
 
         % Feed the error back. Two-sided points follow the smoothed error;
         % stopband points are only ever pushed down, and only while they sit
@@ -396,9 +418,11 @@ try
         C = Cnew;
     end
 catch ME
+    obj.FinishRequested_ = false;
     stimgen.util.vprintf(0, 2, 'Shaped filter fit aborted: %s', ME.message);
     rethrow(ME);
 end
+obj.FinishRequested_ = false;
 
 % --- Record -------------------------------------------------------------------
 design = struct( ...

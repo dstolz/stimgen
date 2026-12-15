@@ -104,7 +104,9 @@ a record of its own that never touches `CalibrationData.filter`, and no `StimTyp
 (`Engine.apply_shaped_filter` is the consumer). `stimgen.calibration.FilterShaper` (in
 `+calibration/@FilterShaper/`) is its window, opened from CalibrationGui's Tools menu with
 `with_busy_state_` as its `RunGuard`, so one busy state and one Stop cover both windows. The fit
-is shape-only (no LUT, no mic sensitivity) and atomic. Its protection rules are in the method
+is shape-only (no LUT, no mic sensitivity) and atomic. It has two ways out that must stay
+distinct: `Engine.cancel()` aborts and stores nothing; `Engine.finish_early()` (the window's Stop)
+ends the loop after the measurement in progress and stores the best iteration so far. Its protection rules are in the method
 help and must stay true: nothing is played above `MaxDriveVoltage` (checked in `capture_` before
 every play), the filter is peak-referenced so it only attenuates, and `clamp_` is the one place
 the boost/cut/no-boost limits are applied. The FIR itself comes from `Engine.arbmag_fir_`, which

@@ -3,7 +3,7 @@ function report_error_(obj, ME)
 % Show an error from a button press: a cancelled run as a plain status line,
 % anything else in red with a dialog. Headless, it goes to the log.
 if isequal(ME.identifier, 'stimgen:calibration:Engine:cancelled')
-    obj.set_status_("Stopped. Nothing from the stopped run was stored.", false);
+    obj.set_status_("Aborted. Nothing from the aborted run was stored.", false);
     return
 end
 stimgen.util.vprintf(0, 1, ME);

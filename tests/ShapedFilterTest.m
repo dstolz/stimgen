@@ -341,6 +341,69 @@ classdef ShapedFilterTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(r.filter);
         end
 
+        function stoppingEarlyKeepsTheBestSoFar(testCase)
+            % A rig this fit needs four iterations on (see
+            % feedbackConvergesOverSeveralIterations), stopped after two.
+            [eng, rig] = testCase.engine_();
+            rig.TiltDbPerOctave = 2;
+            target = stimgen.calibration.TargetShape.bandpass([2000 8000], 12);
+            opts = [testCase.Fast, {'ToleranceDb', 1.5, 'StepFraction', 0.5, 'MaxIterations', 8}];
+
+            r = eng.fit_shaped_filter(target, opts{:}, ...
+                'IterationFcn', @(run) finish_at_(eng, run, "measured", 2));
+            f = r.fit;
+            testCase.verifyEqual(f.stopReason, "stoppedEarly");
+            testCase.verifyEqual(f.iterations, 2);
+            testCase.verifyEqual(rig.PlayCount, 3);          % speaker + two filters
+            testCase.verifyFalse(f.passed);
+            testCase.verifyGreaterThan(f.max_error_db, 1.5);
+            % What was measured is kept and stored, like any other fit.
+            testCase.verifyNotEmpty(r.filter);
+            testCase.verifyEqual(f.max_error_db, min(f.history_max_error_db));
+            testCase.verifyLessThan(f.max_error_db, f.unfiltered_max_error_db);
+            got = eng.CalibrationData.shapedFilter;
+            testCase.verifyEqual(got.fit.stopReason, "stoppedEarly");
+            testCase.verifyEqual(got.filter.Coefficients, r.filter.Coefficients);
+            testCase.verifySubstring( ...
+                text_(stimgen.calibration.Engine.shaped_filter_report(r)), 'stoppedEarly');
+
+            % Asked for when a filter is designed but not yet measured, that
+            % measurement still completes and is the one kept.
+            rig.PlayCount = 0;
+            r = eng.fit_shaped_filter(target, opts{:}, ...
+                'IterationFcn', @(run) finish_at_(eng, run, "designed", 1));
+            testCase.verifyEqual(r.fit.stopReason, "stoppedEarly");
+            testCase.verifyEqual(r.fit.iterations, 1);
+            testCase.verifyEqual(rig.PlayCount, 2);
+            testCase.verifyTrue(all(isfinite(r.fit.achieved_db)));
+
+            % The request does not outlive its run: the next fit runs on.
+            eng.finish_early();
+            r = eng.fit_shaped_filter(target, opts{:}, 'MaxIterations', 2);
+            testCase.verifyEqual(r.fit.stopReason, "maxIterations");
+            testCase.verifyEqual(r.fit.iterations, 2);
+        end
+
+        function stoppingBeforeAnyFilterStoresNothing(testCase)
+            [eng, rig] = testCase.engine_();
+            target = stimgen.calibration.TargetShape.lowpass(4000, 24);
+            r = eng.fit_shaped_filter(target, testCase.Fast{:}, ...
+                'IterationFcn', @(run) finish_at_(eng, run, "speaker", 0));
+            testCase.verifyEqual(r.fit.stopReason, "stoppedEarly");
+            testCase.verifyEmpty(r.filter);
+            testCase.verifyEqual(r.fit.iterations, 0);
+            testCase.verifyEqual(rig.PlayCount, 1);
+            testCase.verifyTrue(all(isfinite(r.fit.speaker_db)));
+            testCase.verifyFalse(eng.IsCalibrated);
+
+            % Headless window: stop and abort are no-ops when nothing runs.
+            fs = stimgen.calibration.FilterShaper(eng, Show=false);
+            testCase.addTeardown(@() delete(fs));
+            fs.stop();
+            fs.abort();
+            testCase.verifyFalse(fs.IsRunning);
+        end
+
         function badRequestsAreRefused(testCase)
             [eng, rig] = testCase.engine_();
             testCase.verifyError(@() eng.fit_shaped_filter( ...
@@ -528,4 +591,11 @@ end
 
 function keep_(seen, run)
 seen(double(seen.Count) + 1) = run;
+end
+
+function finish_at_(eng, run, phase, iteration)
+% Ask the fit to stop early once it reaches the given step.
+if string(run.phase) == phase && run.iteration == iteration
+    eng.finish_early();
+end
 end

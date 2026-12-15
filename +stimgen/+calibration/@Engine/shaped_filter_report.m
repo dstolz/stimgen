@@ -20,6 +20,9 @@ row = @(name, value) string(sprintf('%-20s %s', name, string(value)));
 s = strings(0, 1);
 if isempty(r.filter)
     s(end+1,1) = sprintf('Shaped filter -- not fitted (%s measured only)', r.targetText);
+    if f.stopReason == "stoppedEarly"
+        s(end+1,1) = row("  Stopped", "before any filter was measured");
+    end
 else
     s(end+1,1) = sprintf('Shaped filter -- %s, %d taps', r.targetText, d.numCoefficients);
 end
