@@ -470,7 +470,7 @@ classdef ShapedFilterTest < matlab.unittest.TestCase
             testCase.verifySubstring( ...
                 text_(stimgen.calibration.Engine.shaped_filter_report(r)), 'no length up to 34 passed');
 
-            % MinCoefficients trims the ladder; measure-only ignores the search.
+            % Measure-only ignores the search; a limit below 3 taps is refused.
             r = eng.fit_shaped_filter(stimgen.calibration.TargetShape.lowpass(4000, 24), ...
                 testCase.Fast{:}, 'MaxCoefficients', 513, 'MaxIterations', 0);
             testCase.verifyFalse(isfield(r, 'search'));
@@ -491,6 +491,11 @@ classdef ShapedFilterTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(r.filter);
             testCase.verifyEqual(rig.PlayCount, 2);
             testCase.verifyEqual(eng.CalibrationData.shapedFilter.search.tried, 513);
+            % It does not claim 513 is the fewest: nothing shorter was tried.
+            txt = text_(stimgen.calibration.Engine.shaped_filter_report(r));
+            testCase.verifySubstring(txt, 'seen to pass: 513');
+            testCase.verifySubstring(txt, 'search stopped early');
+            testCase.verifyFalse(contains(txt, 'fewest of'));
 
             % The callback is told where the search stands.
             seen = containers.Map('KeyType', 'double', 'ValueType', 'any');

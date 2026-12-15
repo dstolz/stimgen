@@ -50,7 +50,10 @@ if ~isempty(r.filter)
                 parts(i) = sprintf('%d fail (%.1f dB)', q.tried(i), q.max_error_db(i));
             end
         end
-        if q.found
+        if q.found && q.stopped
+            head = string(sprintf('shortest of %d or less seen to pass: %d', ...
+                q.maxCoefficients, d.numCoefficients));
+        elseif q.found
             head = string(sprintf('fewest of %d or less that passes: %d', ...
                 q.maxCoefficients, d.numCoefficients));
         else
@@ -58,7 +61,7 @@ if ~isempty(r.filter)
                 q.maxCoefficients, d.numCoefficients));
         end
         if q.stopped
-            head = head + " (search stopped early)";
+            head = head + " (search stopped early; shorter lengths untried)";
         end
         s(end+1,1) = row("  Tap search", sprintf('%s -- tried %s', head, strjoin(parts, ', ')));
     end
