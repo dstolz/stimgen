@@ -434,6 +434,7 @@
     "Slope": "Steepness of each skirt, in dB per octave.",
     "Floor": "Lowest value of the target, in dB below its passband. A target cannot fall without limit.",
     "NumCoefficients": "Length of the FIR in taps. More taps resolve lower frequencies and steeper slopes, at more delay.",
+    "MaxCoefficients": "Blank fits at Filter taps. A number N instead searches for the fewest taps, up to N, that meet the tolerance. Each length tried is a whole fit.",
     "BandLo": "Lowest frequency measured and fitted, in Hz. Blank picks the lowest the filter length resolves.",
     "BandHi": "Highest frequency measured and fitted, in Hz. Blank uses 0.9 of Nyquist.",
     "ToleranceDb": "The fit passes when the measured shape is within this many dB of the target.",

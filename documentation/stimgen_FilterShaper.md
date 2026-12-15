@@ -74,6 +74,9 @@ floor and the speaker's distortion products, so the response only has to stay be
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `NumCoefficients` | 513 | filter length in taps (forced odd) |
+| `MaxCoefficients` | 0 (off) | a positive N searches for the fewest taps, up to N, that pass; see [Fewest taps](#fewest-taps) |
+| `MinCoefficients` | 33 | shortest length that search tries |
+| `Store` | true | false returns the result without storing it in the calibration |
 | `FrequencyRange` | `[max(100, 2*Fs/taps), 0.9*Nyquist]` | band measured and fitted, Hz |
 | `ToleranceDb` | 2 | pass criterion |
 | `JudgeDepthDb` | 40 | depth to which the shape is judged two-sided |
@@ -84,6 +87,23 @@ floor and the speaker's distortion products, so the response only has to stay be
 | `DesignMethod` | `"freqsamp"` | or `"ls"`; see `design_filter` |
 
 A filter resolves detail down to roughly `2*Fs/taps`; fit lower by using more taps.
+
+### Fewest taps
+
+For hardware with a tap limit, or to keep the filter's delay down, set `MaxCoefficients = N` (the
+window's **Fewest taps up to** field; blank is off). `NumCoefficients` is then ignored:
+
+1. The fit is run at N taps. If it fails, nothing shorter is tried and that fit is kept, failed.
+2. If it passes, the shorter lengths 33, 65, 129, ... below N are bisected for the shortest that still
+   passes. That one is stored.
+
+Each length tried is a whole fit, speaker measurement included — about `1 + log2(lengths)` fits, four
+for N = 513. Every length is fitted over the same band (by default the band N taps would get), so a
+short filter is judged on what the long one was. Bisection assumes a longer filter never does worse;
+`results.search` (`candidates`, `tried`, `passed`, `max_error_db`, `found`, `stopped`) and the report's
+"Tap search" line list every length tried and how it did, so the assumption can be checked. **Stop**
+ends the search with the shortest passing length found so far. An even N is not exceeded: 512 means
+at most 511 taps.
 
 ## Speaker protection
 

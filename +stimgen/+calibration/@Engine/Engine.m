@@ -314,6 +314,7 @@ classdef Engine < handle
 
     properties (Access = private)
         CancelRequested_ (1,1) logical = false   % set by cancel(); consumed by throw_if_cancelled_
+        ShapedSearchActive_ (1,1) logical = false   % true while fit_shaped_filter searches tap counts; its inner fits then leave FinishRequested_ alone
         FinishRequested_ (1,1) logical = false   % set by finish_early(); read and cleared by fit_shaped_filter
         CancelScopeDepth_ (1,1) double = 0      % >0 inside run_cancellable/refine_lut_; nested reset_cancel_ calls are then no-ops
         RunTic_                     % tic id of the run in progress; [] outside one
