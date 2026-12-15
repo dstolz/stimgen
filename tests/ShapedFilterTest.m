@@ -407,6 +407,109 @@ classdef ShapedFilterTest < matlab.unittest.TestCase
             testCase.verifyFalse(fs.IsRunning);
         end
 
+        function fewestTapsSearchKeepsTheShortestThatPasses(testCase)
+            [eng, rig] = testCase.engine_();
+            target = stimgen.calibration.TargetShape.lowpass(4000, 24);
+            rev = eng.DataRevision;
+            r = eng.fit_shaped_filter(target, testCase.Fast{:}, 'ToleranceDb', 3, ...
+                'MaxCoefficients', 513);
+            q = r.search;
+            note = sprintf('tried [%s], passed [%s], errors [%s] dB', num2str(q.tried), ...
+                num2str(double(q.passed)), num2str(q.max_error_db, '%.2f '));
+
+            testCase.verifyEqual(q.candidates, [33 65 129 257 513]);
+            testCase.verifyEqual(q.maxCoefficients, 513);
+            % The longest is tried first, and it passes (it does without a search).
+            testCase.verifyEqual(q.tried(1), 513, note);
+            testCase.verifyTrue(q.passed(1), note);
+            testCase.verifyTrue(q.found, note);
+            testCase.verifyFalse(q.stopped);
+            % Bisection: at most 1 + log2(lengths) whole fits, none repeated.
+            testCase.verifyLessThanOrEqual(numel(q.tried), 4, note);
+            testCase.verifyNumElements(unique(q.tried), numel(q.tried));
+            testCase.verifyTrue(all(ismember(q.tried, q.candidates)));
+
+            % What is kept passes, every shorter length tried failed, every
+            % longer one passed.
+            kept = r.design.numCoefficients;
+            testCase.verifyTrue(r.fit.passed, note);
+            testCase.verifyTrue(ismember(kept, q.tried), note);
+            testCase.verifyNumElements(r.filter.Coefficients, kept);
+            testCase.verifyFalse(any(q.passed(q.tried < kept)), note);
+            testCase.verifyTrue(all(q.passed(q.tried >= kept)), note);
+            testCase.verifyEqual(r.fit.max_error_db, q.max_error_db(q.tried == kept));
+
+            % Stored once, the search with it; one speaker measurement per length
+            % and never above the probe.
+            testCase.verifyEqual(eng.DataRevision, rev + 1);
+            got = eng.CalibrationData.shapedFilter;
+            testCase.verifyEqual(got.search, q);
+            testCase.verifyEqual(got.design.numCoefficients, kept);
+            testCase.verifyGreaterThanOrEqual(rig.PlayCount, 2 * numel(q.tried));
+            testCase.verifyLessThanOrEqual(rig.PeakPlayed, eng.ExcitationVoltage * (1 + 1e-9));
+            testCase.verifySubstring( ...
+                text_(stimgen.calibration.Engine.shaped_filter_report(r)), 'Tap search');
+            fprintf('SHAPEDTAPS kept %d taps; %s\n', kept, note);
+        end
+
+        function tapSearchThatCannotPassKeepsTheLongest(testCase)
+            % A 500 Hz wide band-pass is beyond 33 taps at 48 kHz.
+            [eng, rig] = testCase.engine_();
+            target = stimgen.calibration.TargetShape.bandpass([2000 2500], 48);
+            r = eng.fit_shaped_filter(target, testCase.Fast{:}, 'ToleranceDb', 1, ...
+                'MaxIterations', 2, 'MaxCoefficients', 34);
+            % An even limit is never exceeded: 33, not 35.
+            testCase.verifyEqual(r.search.candidates, 33);
+            testCase.verifyEqual(r.search.tried, 33);
+            testCase.verifyFalse(r.search.found);
+            testCase.verifyFalse(r.fit.passed);
+            testCase.verifyEqual(r.design.numCoefficients, 33);
+            testCase.verifyNumElements(r.filter.Coefficients, 33);
+            testCase.verifyEqual(rig.PlayCount, 3);
+            testCase.verifyFalse(eng.CalibrationData.shapedFilter.search.found);
+            testCase.verifySubstring( ...
+                text_(stimgen.calibration.Engine.shaped_filter_report(r)), 'no length up to 34 passed');
+
+            % MinCoefficients trims the ladder; measure-only ignores the search.
+            r = eng.fit_shaped_filter(stimgen.calibration.TargetShape.lowpass(4000, 24), ...
+                testCase.Fast{:}, 'MaxCoefficients', 513, 'MaxIterations', 0);
+            testCase.verifyFalse(isfield(r, 'search'));
+            testCase.verifyError(@() eng.fit_shaped_filter(target, testCase.Fast{:}, ...
+                'MaxCoefficients', 2), 'stimgen:calibration:Engine:badFilterLength');
+        end
+
+        function tapSearchStopsEarlyWithWhatItHas(testCase)
+            [eng, rig] = testCase.engine_();
+            target = stimgen.calibration.TargetShape.lowpass(4000, 24);
+            % Stop asked for during the first length's first measurement.
+            r = eng.fit_shaped_filter(target, testCase.Fast{:}, 'ToleranceDb', 3, ...
+                'MaxCoefficients', 513, ...
+                'IterationFcn', @(run) finish_at_(eng, run, "measured", 1));
+            testCase.verifyEqual(r.search.tried, 513);
+            testCase.verifyTrue(r.search.stopped);
+            testCase.verifyEqual(r.design.numCoefficients, 513);
+            testCase.verifyNotEmpty(r.filter);
+            testCase.verifyEqual(rig.PlayCount, 2);
+            testCase.verifyEqual(eng.CalibrationData.shapedFilter.search.tried, 513);
+
+            % The callback is told where the search stands.
+            seen = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            eng.fit_shaped_filter(target, testCase.Fast{:}, 'ToleranceDb', 3, ...
+                'MaxCoefficients', 65, 'MinCoefficients', 65, 'Store', false, ...
+                'IterationFcn', @(run) keep_(seen, run));
+            first = seen(1);
+            testCase.verifyEqual(first.search_step, 1);
+            testCase.verifyEqual(first.search_candidates, 65);
+            testCase.verifyEqual(first.num_coefficients, 65);
+
+            % The stop request does not outlive the search, and Store=false
+            % left the stored fit alone.
+            testCase.verifyEqual(eng.CalibrationData.shapedFilter.design.numCoefficients, 513);
+            r = eng.fit_shaped_filter(target, testCase.Fast{:}, 'Store', false);
+            testCase.verifyEqual(r.fit.stopReason, "converged");
+            testCase.verifyFalse(isfield(r, 'search'));
+        end
+
         function badRequestsAreRefused(testCase)
             [eng, rig] = testCase.engine_();
             testCase.verifyError(@() eng.fit_shaped_filter( ...

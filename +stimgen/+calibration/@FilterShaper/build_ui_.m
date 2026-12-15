@@ -29,7 +29,7 @@ left = uigridlayout(g);
 left.Layout.Row    = 2;
 left.Layout.Column = 1;
 left.ColumnWidth   = {'1x'};
-left.RowHeight     = {162, 188, 266, 60, '1x'};
+left.RowHeight     = {162, 213, 266, 60, '1x'};
 left.Padding       = [0 0 0 0];
 left.RowSpacing    = 6;
 
@@ -48,9 +48,10 @@ obj.handles.Slope      = number_row_(pg, 'Slope (dB/octave)', tip('Slope'), 24, 
 obj.handles.Floor      = number_row_(pg, 'Floor (dB)', tip('Floor'), -60, [-200 -1], edit);
 
 % Fit
-pg = panel_grid_(left, 'Fit', 6);
+pg = panel_grid_(left, 'Fit', 7);
 opt = struct();
 opt.NumCoefficients = text_row_(pg, 'Filter taps',        tip('NumCoefficients'), edit);
+opt.MaxCoefficients = text_row_(pg, 'Fewest taps up to',  tip('MaxCoefficients'), edit);
 obj.handles.BandLo  = text_row_(pg, 'Band low (Hz)',      tip('BandLo'),          edit);
 obj.handles.BandHi  = text_row_(pg, 'Band high (Hz)',     tip('BandHi'),          edit);
 opt.ToleranceDb     = text_row_(pg, 'Tolerance (dB)',     tip('ToleranceDb'),     edit);

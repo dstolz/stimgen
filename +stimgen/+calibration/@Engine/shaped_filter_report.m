@@ -40,6 +40,28 @@ if ~isempty(r.filter)
         verdict, f.unfiltered_max_error_db, f.max_error_db, d.toleranceDb, f.rms_error_db));
     s(end+1,1) = row("  Iterations", sprintf('%d run, iteration %d kept (%s)', ...
         f.iterations, f.iteration, f.stopReason));
+    if isfield(r, 'search') && ~isempty(r.search)
+        q = r.search;
+        parts = strings(1, numel(q.tried));
+        for i = 1:numel(q.tried)
+            if q.passed(i)
+                parts(i) = sprintf('%d pass', q.tried(i));
+            else
+                parts(i) = sprintf('%d fail (%.1f dB)', q.tried(i), q.max_error_db(i));
+            end
+        end
+        if q.found
+            head = string(sprintf('fewest of %d or less that passes: %d', ...
+                q.maxCoefficients, d.numCoefficients));
+        else
+            head = string(sprintf('no length up to %d passed; %d kept', ...
+                q.maxCoefficients, d.numCoefficients));
+        end
+        if q.stopped
+            head = head + " (search stopped early)";
+        end
+        s(end+1,1) = row("  Tap search", sprintf('%s -- tried %s', head, strjoin(parts, ', ')));
+    end
     s(end+1,1) = row("  Filter gain", sprintf('%.1f dB span, group delay %d samples', ...
         max(f.filter_db) - min(f.filter_db), round(r.grpDelay)));
     if isempty(f.limitsHit)

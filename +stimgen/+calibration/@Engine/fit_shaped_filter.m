@@ -50,11 +50,27 @@ function results = fit_shaped_filter(obj, target, options)
 % On completion the fit is stored in CalibrationData.shapedFilter, beside
 % the equalizer (CalibrationData.filter), which this never modifies.
 %
+% FEWEST TAPS. With MaxCoefficients = N the fit is run at N taps first. If
+% that fails, no shorter filter is tried and the N-tap fit is the result. If
+% it passes, shorter lengths -- 33, 65, 129, ... below N -- are bisected for
+% the shortest that still passes, which is the one stored. Each length tried
+% is a whole fit, speaker measurement included: about 1 + log2(lengths)
+% fits. Every length is fitted over the same band (by default the band N
+% taps would get), so a short filter is judged on what the long one was.
+% Bisection assumes a longer filter never does worse; results.search lists
+% every length tried and how it did. finish_early() ends the search with the
+% shortest passing length found so far.
+%
 % Parameters:
 %   target - stimgen.calibration.TargetShape
 %
 % Name-Value Parameters (fit):
 %   NumCoefficients  - filter length in taps (default 513). Forced odd.
+%   MaxCoefficients  - 0 (default) fits at NumCoefficients. A positive N
+%                      instead searches for the FEWEST taps, no more than N,
+%                      that meet the tolerance; NumCoefficients is then
+%                      ignored. See "Fewest taps" below.
+%   MinCoefficients  - shortest filter that search will try (default 33)
 %   DesignMethod     - "freqsamp" (default) or "ls"; see design_filter.
 %   FrequencyRange   - [lo hi] Hz measured and fitted. Default: from the
 %                      lowest frequency the filter length resolves
@@ -94,6 +110,8 @@ function results = fit_shaped_filter(obj, target, options)
 %   AbortOnClipping  - abort when the response looks clipped (default true)
 %
 % Name-Value Parameters (other):
+%   Store            - true (default) stores the result in
+%                      CalibrationData.shapedFilter. false only returns it.
 %   IterationFcn     - function handle called with the running record, for
 %                      a host to draw progress: once after the speaker is
 %                      measured (phase "speaker"), then for every iteration
@@ -105,6 +123,10 @@ function results = fit_shaped_filter(obj, target, options)
 %
 % Returns:
 %   results - struct, also stored as CalibrationData.shapedFilter:
+%     search - only after a MaxCoefficients search: maxCoefficients,
+%              candidates (every length it could have tried), tried, passed
+%              and max_error_db (one entry per length tried, in the order
+%              tried), found (true when a length passed) and stopped
 %     filter, grpDelay - digitalFilter and its group delay in samples
 %     target, targetText - TargetShape.to_struct() and describe()
 %     design - taps, method, band, sampleRate and every tolerance and limit
@@ -155,6 +177,9 @@ arguments
     options.MaxSplDb         (1,1) double = Inf
     options.AbortOnClipping  (1,1) logical = true
     options.IterationFcn     = []
+    options.MaxCoefficients  (1,1) double {mustBeInteger, mustBeNonnegative} = 0
+    options.MinCoefficients  (1,1) double {mustBeInteger, mustBeGreaterThanOrEqual(options.MinCoefficients, 3)} = 33
+    options.Store            (1,1) logical = true
 end
 
 % Same margin calibrate_swept_sine and test_filter use: a point sampled at the
@@ -163,8 +188,17 @@ SWEEP_MARGIN_OCT = 1/6;
 
 obj.assert_adapter_();
 cancelScope = obj.enter_cancel_scope_(); %#ok<NASGU>
-% A request left over from an earlier run must not end this one.
-obj.FinishRequested_ = false;
+
+if options.MaxCoefficients > 0 && options.MaxIterations > 0
+    results = search_taps_(obj, target, options);
+    return
+end
+
+% A request left over from an earlier run must not end this one. Inside a tap
+% search the request belongs to the search, which clears it itself.
+if ~obj.ShapedSearchActive_
+    obj.FinishRequested_ = false;
+end
 
 fs = obj.Fs;
 if ~isfinite(fs) || fs <= 0
@@ -291,7 +325,8 @@ run = struct('frequency', freqs(:), 'target_db', T(:), 'two_sided', two(:), ...
     'tolerance_db', options.ToleranceDb, 'judge_depth_db', options.JudgeDepthDb, ...
     'phase', "speaker", 'max_iterations', options.MaxIterations, 'sample_rate', fs, ...
     'required_db', nan(n, 1), 'ceiling_db', nan(n, 1), 'coefficients', zeros(1, 0), ...
-    'history_achieved_db', zeros(n, 0), 'history_filter_db', zeros(n, 0));
+    'history_achieved_db', zeros(n, 0), 'history_filter_db', zeros(n, 0), ...
+    'num_coefficients', nCoef, 'search_step', 0, 'search_candidates', zeros(1, 0));
 
 obj.begin_run_();
 best = [];
@@ -418,11 +453,15 @@ try
         C = Cnew;
     end
 catch ME
-    obj.FinishRequested_ = false;
+    if ~obj.ShapedSearchActive_
+        obj.FinishRequested_ = false;
+    end
     stimgen.util.vprintf(0, 2, 'Shaped filter fit aborted: %s', ME.message);
     rethrow(ME);
 end
-obj.FinishRequested_ = false;
+if ~obj.ShapedSearchActive_
+    obj.FinishRequested_ = false;
+end
 
 % --- Record -------------------------------------------------------------------
 design = struct( ...
@@ -498,9 +537,11 @@ for f = ["achieved_db", "error_db", "filter_db", "required_db", "ceiling_db", ..
 end
 results.fit.passed = best.max_error_db <= options.ToleranceDb;
 
-cd = obj.commit_cal_data_();
-cd.shapedFilter = results;
-obj.CalibrationData = cd;
+if options.Store
+    cd = obj.commit_cal_data_();
+    cd.shapedFilter = results;
+    obj.CalibrationData = cd;
+end
 
 if results.fit.passed
     verdict = 'PASS';
@@ -681,4 +722,144 @@ function g = filter_db_(filt, freqs, fs)
 % The designed filter's own magnitude at the measurement grid, in dB.
 h = freqz(filt, freqs, fs);
 g = 20 * log10(max(abs(h(:)), eps));
+end
+
+
+% ------------------------------------------------------------------------ %
+function results = search_taps_(obj, target, options)
+% The MaxCoefficients search: the fewest taps, no more than N, that pass.
+% Each candidate is a whole fit made by fit_shaped_filter itself with
+% Store=false; the one chosen is stored here, once.
+fs = obj.Fs;
+if ~isfinite(fs) || fs <= 0
+    error('stimgen:calibration:Engine:noSampleRate', ...
+        'Fitting a shaped filter needs a sample rate, which comes from the hardware adapter.');
+end
+
+nMax = options.MaxCoefficients;
+if mod(nMax, 2) == 0
+    nMax = nMax - 1;        % odd, and never more than was allowed
+end
+if nMax < 3
+    error('stimgen:calibration:Engine:badFilterLength', ...
+        'MaxCoefficients must be at least 3.');
+end
+ladder = 2 .^ (1:24) + 1;
+ladder = ladder(ladder >= options.MinCoefficients & ladder < nMax);
+cands  = [ladder, nMax];
+
+inner = options;
+inner.MaxCoefficients = 0;
+inner.Store = false;
+if isempty(inner.FrequencyRange)
+    % One band for every length: the one the longest filter would get.
+    inner.FrequencyRange = [max(100, 2 * fs / nMax), 0.9 * fs / 2];
+end
+
+obj.FinishRequested_ = false;
+obj.ShapedSearchActive_ = true;
+done = onCleanup(@() end_search_(obj));
+
+res     = cell(1, numel(cands));
+tried   = zeros(1, 0);
+stopped = false;
+
+% The longest first: if it cannot pass, nothing shorter is worth the time.
+k = numel(cands);
+[res{k}, stopped] = fit_candidate_(obj, target, inner, cands, k, numel(tried) + 1);
+tried(end + 1) = k;
+
+if ~stopped && res{k}.fit.passed
+    lo = 1;
+    hi = k;
+    while lo < hi
+        mid = floor((lo + hi) / 2);
+        [res{mid}, stopped] = fit_candidate_(obj, target, inner, cands, mid, numel(tried) + 1);
+        tried(end + 1) = mid; %#ok<AGROW>
+        if stopped
+            break
+        end
+        if res{mid}.fit.passed
+            hi = mid;
+        else
+            lo = mid + 1;
+        end
+    end
+end
+
+% The shortest that passed; failing that, the longest, which is the best
+% answer there is to "can this be done in N taps".
+passedAt = false(1, numel(cands));
+for i = tried
+    passedAt(i) = ~isempty(res{i}.filter) && res{i}.fit.passed;
+end
+pick = find(passedAt, 1, 'first');
+if isempty(pick)
+    pick = k;
+end
+results = res{pick};
+
+results.search = struct( ...
+    'maxCoefficients', options.MaxCoefficients, ...
+    'candidates',      cands, ...
+    'tried',           cands(tried), ...
+    'passed',          passedAt(tried), ...
+    'max_error_db',    cellfun(@(r) r.fit.max_error_db, res(tried)), ...
+    'found',           any(passedAt), ...
+    'stopped',         stopped);
+
+if isempty(results.filter)
+    return      % stopped before any filter was measured: nothing to store
+end
+if options.Store
+    cd = obj.commit_cal_data_();
+    cd.shapedFilter = results;
+    obj.CalibrationData = cd;
+end
+
+if results.search.found
+    stimgen.util.vprintf(1, ...
+        'Shaped filter tap search: %d taps is the fewest of %d or less that passes (tried %s).', ...
+        results.design.numCoefficients, options.MaxCoefficients, mat2str(results.search.tried));
+else
+    stimgen.util.vprintf(1, 1, ...
+        ['Shaped filter tap search: no length up to %d taps met the tolerance ' ...
+         '(worst error %.1f dB at %d taps). That fit was kept.'], ...
+        options.MaxCoefficients, results.fit.max_error_db, results.design.numCoefficients);
+end
+end
+
+
+% ------------------------------------------------------------------------ %
+function [r, stopped] = fit_candidate_(obj, target, inner, cands, k, step)
+% One length of the search, as a whole fit. The host's callback is handed the
+% same record as ever, with where the search stands added.
+inner.NumCoefficients = cands(k);
+userFcn = inner.IterationFcn;
+if ~isempty(userFcn)
+    inner.IterationFcn = @(run) userFcn(tag_search_(run, step, cands));
+end
+stimgen.util.vprintf(1, 'Shaped filter tap search: trying %d taps...', cands(k));
+args = namedargs2cell(inner);
+r = obj.fit_shaped_filter(target, args{:});
+% A stop asked for during this fit ended it; it ends the search too, even
+% when the fit happened to converge in the same measurement.
+stopped = obj.FinishRequested_ || r.fit.stopReason == "stoppedEarly";
+end
+
+
+% ------------------------------------------------------------------------ %
+function run = tag_search_(run, step, cands)
+run.search_step = step;
+run.search_candidates = cands;
+end
+
+
+% ------------------------------------------------------------------------ %
+function end_search_(obj)
+% Runs from an onCleanup, so it must not throw.
+if isvalid(obj)
+    obj.ShapedSearchActive_ = false;
+    obj.FinishRequested_ = false;
+end
 end
