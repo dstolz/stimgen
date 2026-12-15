@@ -222,8 +222,9 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             testCase.verifyLessThan(kurt(u.Signal), 2.5);
             testCase.verifyEqual(sqrt(mean(u.Signal .^ 2)), 1, 'RelTol', 1e-9);
             testCase.verifyFalse(u.has_default_spectrum());
-            % Still white.
-            testCase.verifyEqual(psd_slope_(u.Signal, testCase.Fs), 0, 'AbsTol', 0.35);
+            % Still white. (Fitted from 1 kHz: this band starts at 500 Hz, and
+            % the default 400 Hz would reach into its stopband.)
+            testCase.verifyEqual(psd_slope_(u.Signal, testCase.Fs, 1000), 0, 'AbsTol', 0.35);
         end
 
         function settingsAreVariantsRecordedAndSaved(testCase)
@@ -292,6 +293,7 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             a = stimgen.AMnoise('Fs', testCase.Fs, 'Duration', 4, 'HighPass', 200, ...
                 'LowPass', 16000, 'ApplyWindow', false, 'ApplyCalibration', false, ...
                 'AMRate', 8, 'AMDepth', 0.5, 'Spectrum', "pink");
+            a.update_signal();
             testCase.verifyEqual(psd_slope_(a.Signal, testCase.Fs), -10 * log10(2), 'AbsTol', 0.4);
             testCase.verifyEqual(a.generation_record().Noise.Spectrum, "pink");
             testCase.verifyTrue(ismember("Spectrum", a.UserProperties));
@@ -300,6 +302,7 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
 
             k = stimgen.AttackModNoise('Fs', testCase.Fs, 'ApplyCalibration', false, ...
                 'IRNIterations', 2);
+            k.update_signal();
             testCase.verifyTrue(ismember("IRNIterations", k.UserProperties));
             testCase.verifyNumElements(k.Signal, k.N);
         end
@@ -308,6 +311,7 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             fs = testCase.Fs;
             c = stimgen.ContinuousNoise('Fs', fs, 'Duration', 1, 'HighPass', 200, ...
                 'LowPass', 16000, 'ApplyCalibration', false, 'Spectrum', "pink");
+            c.update_signal();
             % The loop's own bins carry the slope exactly.
             X = abs(fft(c.Signal));
             f = (0:numel(X) - 1) * fs / numel(X);
@@ -321,6 +325,7 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             c = stimgen.ContinuousNoise('Fs', fs, 'Duration', 1, 'HighPass', 200, ...
                 'LowPass', 16000, 'ApplyCalibration', false, ...
                 'IRNIterations', 4, 'IRNDelay', 0.004, 'IRNGain', 1);
+            c.update_signal();
             y = c.Signal;
             r = sum(y .* circshift(y, 192)) / sum(y .^ 2);
             testCase.verifyEqual(r, 0.8, 'AbsTol', 0.05);
@@ -359,7 +364,11 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             for args = {{'Spectrum', "pink"}, {'Spectrum', "ltass"}, {'Distribution', "uniform"}, ...
                         {'IRNIterations', 2}}
                 n = noise_(testCase, 1, 'Duration', 0.1, args{1}{:});
-                testCase.verifyError(@() n.open_block_generator(), 'stimgen:stream:NotStreamable');
+                % Opened as a stream is opened (limits supplied, no preflight):
+                % the refusal is about the noise, not about a missing option.
+                testCase.verifyError(@() n.open_block_generator( ...
+                    'Limits', stimgen.stream.OutputLimits(10, 6), 'PreflightSeconds', 0, ...
+                    'SpeedCheck', false), 'stimgen:stream:NotStreamable');
             end
         end
     end
@@ -399,11 +408,15 @@ lvl = 10 * log10(mean(p(in)));
 end
 
 
-function slope = psd_slope_(x, fs)
-% Slope of the power spectral density in dB/octave, fitted between 400 Hz and
-% 8 kHz, on third-octave band levels so every octave weighs the same.
+function slope = psd_slope_(x, fs, fLow)
+% Slope of the power spectral density in dB/octave, fitted between fLow
+% (400 Hz unless given) and 8 kHz, on third-octave band levels so every
+% octave weighs the same.
+if nargin < 3
+    fLow = 400;
+end
 [p, f] = pwelch(x, hann(8192), 4096, 8192, fs);
-fc = 400 * 2 .^ (0:1/3:log2(8000 / 400));
+fc = fLow * 2 .^ (0:1/3:log2(8000 / fLow));
 lvl = zeros(size(fc));
 for k = 1:numel(fc)
     in = f >= fc(k) * 2 ^ (-1/6) & f < fc(k) * 2 ^ (1/6);
