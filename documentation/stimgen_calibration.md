@@ -936,6 +936,7 @@ otherwise written only by the calibration runs themselves.
 | `toneTest` | `test_tones` | struct recording the tone-LUT verification run: the `frequency`-by-`level_db` grid, `lut_source`, `drive_voltage`, `measured_spl_db`, `error_db`, `sd_db`, `snr_db`, `thd_db`, the `tested`/`reliable`/`clipping`/`extrapolated` masks, summary statistics (`max_abs_error_db`, `rms_error_db`, `bias_db`, per-level and per-frequency breakdowns, `worst`), `skipped`, the criteria applied, `passed`, and `testedOn` |
 | `clickTest` | `test_clicks` | struct recording the click-LUT verification run: the `duration`-by-`level_db` grid, `drive_voltage`, `measured_spl_db`, `error_db`, `sd_db`, `snr_db`, the `tested`/`reliable`/`clipping`/`extrapolated` masks, summary statistics (`max_abs_error_db`, `rms_error_db`, `bias_db`, per-level and per-duration breakdowns, `worst`), `skipped`, the criteria applied, `passed`, and `testedOn` |
 | `filterTest` | `test_filter` | struct recording the verification run: sampled `frequency`, `band`, `unfiltered`/`filtered` levels and flatness statistics (`ripple_db`, `flatness_std_db`), the improvement, `passed`, and `testedOn` |
+| `shapedFilter` | `fit_shaped_filter` | struct recording a closed-loop fit of an FIR to a low-pass, high-pass or band-pass target: `filter`, `grpDelay`, `target`, `design` (taps, band, `sampleRate`, tolerances and protection limits) and `fit` (measured speaker and achieved responses, error, `passed`, `stopReason`, `limitsHit`). Independent of `filter`; see [stimgen_FilterShaper.md](stimgen_FilterShaper.md) |
 | `background` | `measure_background` | struct recording a silent capture: `spl_db`/`spl_dba` and the per-record `repeat_spl_db` with its `sd_db`/`range_db`/`stable` verdict; `bands` (frequency, `level_db`, `level_dba`, `snr_at_normative_db`, `edges`, `fraction`) and a finer `spectrum` for redrawing; `peaks` (frequency, `level_db`, `prominence_db`) and `mains`; `worst_band`; acquisition health (`rms_v`, `peak_v`, `crest_factor_db`, `dc_offset_v`, `headroom_db`, `clipping`, `distinct_levels`); the scale it is on (`reference_level_db`, `mic_sensitivity`, `normative_value_db`, `headroom_to_normative_db`); `flags`, and `measuredOn` |
 
 `normative_db` is the level (dB SPL; dB peSPL for `click`) the `voltage` column produces — the engine's `NormativeValue` when the sweep committed the table. `compute_adjusted_voltage` scales a stored voltage from it (`v = voltage * 10^((level - normative_db)/20)`), never from the live `NormativeValue`, and `refine_*` refines at it by default. `Engine.lut_normative_db(table, fallback)` reads it. Files before `.esgc` schema version 3 have no such field: `Engine.restore` (behind both `Engine.load` and `StimCalibration.loadobj`) stamps each of their tables with the `NormativeValue` saved in the same file, which is what built them, so they play exactly as before.
@@ -1027,6 +1028,7 @@ Source: `+stimgen/+calibration/`
 - `LiveUpdate.m` — immutable payload broadcast per measurement by the `LiveUpdate` event.
 - `SpectralOptions.m` — value object resolving the analysis window and transform length every spectral estimator here uses; see [Spectral Analysis Settings](#spectral-analysis-settings).
 - `@LiveMonitor/` — renderer for that stream; owns its own window or attaches to a host's axes, one panel per stimulus where the host supplies them. Also draws the off-run views: `show_calibration` (the lookup tables and, given detail axes, the per-stimulus quality plots under them), `show_filter_test` (the equalizer verification, both conditions at once) and `show_background` (a background capture).
+- `TargetShape.m`, `@FilterShaper/` — the optional shaped equalizer: a low-pass, high-pass or band-pass target, and the window (Tools > Filter Shaper...) that runs `Engine.fit_shaped_filter` against it. See [stimgen_FilterShaper.md](stimgen_FilterShaper.md).
 - `@CalibrationGui/` — interactive GUI wrapper around all engine operations; `SettingsDialog.m` is the modal window its three Options dialogs are built on.
 - `@Engine/background_report.m`, `conduction_delay_report.m` (and their `_summary` one-liners) — the text the GUI shows for a background capture or a delay probe, static so a script gets the same words.
 
@@ -1054,10 +1056,15 @@ nothing else changes:
 
 No identity (ID, operator, checksum) is stored in the file; that lives in a batch manifest. Loader policy:
 versions 1 to 3 load as before with the three fields at their defaults; a non-numeric `version` is `badVersion`; a
-version above 4 loads with a red log warning (unknown fields are ignored and saving drops them) and
+version above the current one loads with a red log warning (unknown fields are ignored and saving drops them) and
 `LoadedSchemaVersion` reports the number. `StimCalibration` exposes the new fields read-only.
 `HwAdapter.describe_device()` returns `Class` and `SampleRateHz` (`WindowsSoundCardAdapter` adds `Device` and
 `InputChannel`).
+
+### `.esgc` schema version 5
+
+`Engine.SchemaVersion` is 5. The one change is additive: `CalibrationData` may carry `shapedFilter`, the record of
+an `Engine.fit_shaped_filter` run. Files of version 4 and earlier load unchanged and simply have no such filter.
 
 ### Batches
 

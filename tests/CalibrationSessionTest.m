@@ -33,7 +33,7 @@ classdef CalibrationSessionTest < matlab.unittest.TestCase
             testCase.verifyEqual(rec.SampleRateHz, 48000);
             testCase.verifyTrue(rec.EquipmentRecorded);
             testCase.verifyEqual(rec.EngineSettings.micSensitivitySource, 'calibrator');
-            testCase.verifyEqual(rec.Esgc.schemaVersion, 4);
+            testCase.verifyEqual(rec.Esgc.schemaVersion, stimgen.calibration.Engine.SchemaVersion);
             testCase.verifyNotEmpty(rec.Content.tables);
             testCase.verifyEmpty(b.Orphans);
             % The device identity was prefilled from the adapter.

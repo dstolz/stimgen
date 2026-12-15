@@ -264,6 +264,10 @@ classdef CalibrationGui < handle
         % them. Ambient Temperature is the exception on this window: it does
         % belong to the Engine, and is what the probe's delay is read as a
         % distance through.
+        % The Filter Shaper window opened from Tools, or []. A satellite of
+        % this window: it fits through this window's engine and busy state.
+        FilterShaper_
+
         DelayDialog_
         DelayMaxField
         DelayClicksField
@@ -392,6 +396,9 @@ classdef CalibrationGui < handle
             if ~isempty(obj.HardwareDialog_) && isvalid(obj.HardwareDialog_)
                 delete(obj.HardwareDialog_);
             end
+            if ~isempty(obj.FilterShaper_) && isvalid(obj.FilterShaper_)
+                delete(obj.FilterShaper_);
+            end
             if ~isempty(obj.DelayDialog_) && isvalid(obj.DelayDialog_)
                 delete(obj.DelayDialog_);
             end
@@ -503,6 +510,7 @@ classdef CalibrationGui < handle
         assert_host_(obj)
         on_show_quick_start_(obj)
         on_show_gui_guide_(obj)
+        on_open_filter_shaper_(obj)
         open_wiki_page_(obj, url, dlgTitle, what)
         ok = apply_controls_to_engine_(obj)
         sync_controls_(obj)
