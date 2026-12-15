@@ -43,6 +43,7 @@ classdef ContinuousNoise < stimgen.Noise & stimgen.continuous.Playable
             obj = obj@stimgen.Noise( ...
                 'DisplayName', 'Continuous Noise', ...
                 'UserProperties', ["SoundLevel","Duration","HighPass","LowPass", ...
+                                   "Spectrum","SpectralSlope","SpectrumTable","IRNIterations","IRNDelay","IRNGain", ...
                                    stimgen.continuous.Playable.ContinuousProperties], ...
                 'ApplyWindow', false, ...
                 'Fs', 48000, ...
@@ -105,8 +106,16 @@ classdef ContinuousNoise < stimgen.Noise & stimgen.continuous.Playable
                 phase = rand(obj.RandomStream, 1, nHalf);
             end
 
+            % The colour and the IRN network, as stimgen.Noise defines them,
+            % applied per bin. On the loop's own bins the network's delay is
+            % circular, so the ripple runs across the seam like everything
+            % else here. Distribution has no meaning for a spectrum drawn
+            % with random phases and is not offered.
+            shape = obj.spectral_shape_(true);
+            gain  = stimgen.Noise.spectral_gain(binHz, shape, [highPass, min(lowPass, fsValue/2)]);
+
             X = zeros(1, nBlock);
-            X(2:nHalf+1) = mag .* exp(1i .* 2 .* pi .* phase);
+            X(2:nHalf+1) = mag .* gain .* exp(1i .* 2 .* pi .* phase);
             obj.Signal = ifft(X, nBlock, 'symmetric');
 
             obj.apply_normalization;
@@ -174,7 +183,7 @@ classdef ContinuousNoise < stimgen.Noise & stimgen.continuous.Playable
         function m = propMeta(obj)
             % propMeta() - Display metadata for ContinuousNoise GUI properties.
             base = propMeta@stimgen.Noise(obj);
-            unused = {'TransitionWidth', 'StopbandAttenuation', 'FilterOrder'};   % see the class help
+            unused = {'TransitionWidth', 'StopbandAttenuation', 'FilterOrder', 'Distribution'};   % see the class help
             base = rmfield(base, unused(isfield(base, unused)));
             m = obj.continuous_prop_meta_(base);
         end

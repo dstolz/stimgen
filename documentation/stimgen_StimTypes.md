@@ -18,7 +18,7 @@ of the onset/offset ramp from a catalog of window functions -- see
 | Class | Summary | `CalibrationType` | `Normalization` |
 | --- | --- | --- | --- |
 | [`Tone`](#tone) | Pure sine tone | `"tone"` | `"absmax"` |
-| [`Noise`](#noise) | Band-limited Gaussian noise | `"filter"` | `"rms"` |
+| [`Noise`](#noise) | Band-limited noise: white, pink, brown, blue, violet, a custom slope, speech-shaped (simplified LTASS) or a spectrum table; Gaussian or uniform; optionally iterated rippled noise | `"filter"` | `"rms"` |
 | [`AMnoise`](#amnoise) | Sinusoidally amplitude-modulated noise | `"filter"` | `"rms"` |
 | [`AM`](#am) | The sinusoidal modulator of `AMnoise` on its own, with no carrier | `"filter"` | `"rms"` |
 | [`AttackModNoise`](#attackmodnoise) | Attack/decay-shaped modulated noise | `"filter"` | `"rms"` |
@@ -108,6 +108,13 @@ band-pass designed from what its edges must achieve.
 | `LowPass` | yes | Hz, upper band edge: the -6 dB point |
 | `TransitionWidth` | no | Hz, full width of the transition band centred on each edge. `0` (default) = a tenth of the narrowest of `HighPass`, `LowPass - HighPass` and `Fs/2 - LowPass` |
 | `StopbandAttenuation` | no | dB, minimum rejection outside the transition bands (default 60) |
+| `Spectrum` | no | `"white"` (default, flat), `"pink"` (-3 dB/octave), `"brown"` (-6), `"blue"` (+3), `"violet"` (+6), `"custom"`, `"ltass"` (speech-shaped, simplified) or `"table"` |
+| `SpectrumTable` | no | struct of `Frequency` (Hz) and `LevelDb` that `"table"` follows; set with `set_spectrum_table(f, dB)` or `load_spectrum_table(file)` |
+| `SpectralSlope` | yes | dB/octave of the power spectral density, read only when `Spectrum` is `"custom"` |
+| `Distribution` | no | `"gaussian"` (default) or `"uniform"`: the amplitude distribution of the samples drawn |
+| `IRNIterations` | yes | Iterated rippled noise: number of delay-and-add iterations. `0` (default) is off |
+| `IRNDelay` | yes | seconds (ms in the panel); the pitch is at `1/IRNDelay` for a positive gain. Default 0.004 |
+| `IRNGain` | yes | gain of the delayed copy, -1 to 1. Default 1 |
 | `FilterOrder` | no | `0` (default) designs from the two settings above. A positive order is used as given with a Hamming window at the cutoffs — the design earlier versions used, at 40 — so a saved stimulus that names an order gets its filter back |
 
 With `FilterOrder = 0` the filter is a Kaiser-window design whose order comes from
@@ -126,6 +133,49 @@ not fade in over the filter's length. The taps of the last waveform are on the o
 as `FilterCoefficients`, with `DesignedOrder` and `DesignedTransition` (NaN for an
 explicit order); they are redesigned only when the band, `Fs` or one of the three
 settings changes.
+
+### Kind of noise
+
+By default the noise is white and Gaussian inside its band, sample for sample what this class produced
+before these settings existed. Three independent settings change that, all applied before the band-pass:
+
+- **`Spectrum`** — a power-law slope of the power spectral density between `HighPass` and `LowPass`.
+  Outside the band the gain is held at its edge value, so a falling slope does not pile energy below
+  the band for the band-pass to remove.
+- **`"ltass"`** is speech-shaped noise by the **simplified** long-term average speech spectrum in common
+  use: flat up to 500 Hz, falling 9 dB/octave above (`Noise.LtassCornerHz`,
+  `Noise.LtassSlopeDbPerOctave`). It is an approximation and is labelled as one; it is not a published
+  third-octave table.
+- **`"table"`** follows points you supply, joined by straight lines in dB against log frequency and
+  held at the end values beyond them. This is how to use a published LTASS (or any measured spectrum)
+  exactly: `n.set_spectrum_table(freqHz, levelDb)`, or `n.load_spectrum_table('ltass.csv')` for a
+  two-column text file (the panel's **Load Spectrum Table...** button). The levels are *spectrum*
+  levels (power spectral density). A table published as third-octave **band** levels must be converted
+  first — band levels of a flat spectrum rise 3 dB/octave because the bands widen —
+  with `stimgen.Noise.band_to_spectrum_level(centerHz, bandLevelDb)`. Only differences between the
+  levels matter. `"table"` with no table is an error (`stimgen:Noise:NoSpectrumTable`), not white noise.
+- **`Distribution`** — what the samples are drawn from. Any filtering pulls a distribution back toward
+  Gaussian (a sum of many samples), so `"uniform"` shows only for a wide band and a white spectrum.
+- **IRN** (`IRNIterations > 0`) — the noise is delayed by `IRNDelay`, scaled by `IRNGain` and added back
+  to itself, `IRNIterations` times: the "add-same" network, transfer function `(1 + g·z^-d)^n`. It has a
+  pitch at `1/IRNDelay` for a positive gain and `1/(2·IRNDelay)` for a negative one, stronger with more
+  iterations (the correlation at the delay is `n/(n+1)` at gain 1). The delay need not be a whole
+  number of samples. The network's start-up, `IRNIterations × IRNDelay`, is generated and discarded like
+  the band filter's, so the record does not fade in.
+
+They can be combined (pink IRN, say). All are applied **before calibration**: with an equalizer or a
+shaped filter in the calibration, the spectrum stated is the spectrum at the microphone; without one it
+is the drive spectrum, with the speaker's own response on top. `SoundLevel` is the level of the whole
+stimulus, as for every noise, so a coloured noise at 60 dB SPL has the same overall level as a white
+one, distributed differently.
+
+`AMnoise` and `AttackModNoise` inherit all of it. `ContinuousNoise` takes `Spectrum`, `SpectralSlope`
+and IRN (applied on its loop's own bins, so both run across the seam) but not `Distribution`, which has
+no meaning for a spectrum drawn with random phases. The noise `Background` of a stimulus and
+`stimgen.stream.NoiseGenerator` are white Gaussian only; the stream refuses a noise with any other
+setting (`stimgen:stream:NotStreamable`) rather than play it white. `generation_record().Noise` states
+the band and the kind of noise a waveform was drawn as. `tests/NoiseSpectrumTest.m` measures the slopes
+and the IRN correlation.
 
 `HighPass` must be above 0, `LowPass` above `HighPass` and below `Fs/2`; a violation
 raises `stimgen:Noise:InvalidBand`. A `TransitionWidth` that does not fit the band

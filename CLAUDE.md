@@ -539,6 +539,20 @@ test. A Run never selects such an item (`select_next_idx`), does not count its r
 stream instead of auditioning it (`play_preview`), and `sync_play_button_` captions the Play button
 for the *selected* item.
 
+**The kind of noise is `Noise.spectral_gain`.** `stimgen.Noise` has `Spectrum` (white/pink/brown/
+blue/violet/custom + `SpectralSlope`; `"ltass"`, a *simplified* speech spectrum that must stay
+labelled an approximation; `"table"` + `SpectrumTable`, a scalar struct because a multi-element
+numeric property would be a variant axis), `Distribution` (gaussian/uniform) and IRN
+(`IRNIterations`/`IRNDelay`/`IRNGain`), listed once in `Noise.SpectrumProperties` and appended to
+the `UserProperties` of every class built on it. The colour and the IRN network are one complex
+gain, `Noise.spectral_gain(f, shape, band)`, applied before the band-pass by `shape_noise` (FFT)
+in `Noise` and per bin in `ContinuousNoise`; do not write the slope or the comb a second time.
+The default (white, gaussian, 0 iterations) takes none of that path and is draw-for-draw the
+noise the class made before, which seeded backgrounds and the stream depend on --
+`has_default_spectrum()` is that test, and `stimgen.stream.NoiseGenerator` refuses anything else.
+An IRN network's start-up (iterations x delay) is generated and dropped like the band filter's.
+The shaping is before calibration, so with an equalizer the stated spectrum is at the microphone.
+
 **One AM envelope.** `stimgen.AM.envelope` is the sinusoidal modulator; `stimgen.AM` is that
 envelope with no carrier and `AMnoise` multiplies its noise by it. `AMnoise` has no `EnvelopeOnly`
 any more (`AttackModNoise` keeps its own); a bank that saved one loads with the value ignored.

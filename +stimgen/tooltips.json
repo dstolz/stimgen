@@ -51,7 +51,14 @@
     "LowPass": "Upper edge of the noise band in Hz: the -6 dB point of the band-pass. Must be above High Pass Fc and below Fs/2. Vectorizable.",
     "TransitionWidth": "Width in Hz of the transition band centred on each cutoff; outside it the noise is down by Stopband Attenuation. 0 = a tenth of the narrowest of High Pass Fc, the bandwidth, and Fs/2 - Low Pass Fc. Narrower = sharper edges, longer filter. Scalar only.",
     "StopbandAttenuation": "Minimum rejection in dB outside the transition bands. Scalar only.",
-    "FilterOrder": "0 (default) designs the filter from Transition Width and Stopband Attenuation. A positive value is used as the FIR order with a Hamming window, as earlier versions did at 40; band edges are then only as sharp as that order allows. Scalar only."
+    "FilterOrder": "0 (default) designs the filter from Transition Width and Stopband Attenuation. A positive value is used as the FIR order with a Hamming window, as earlier versions did at 40; band edges are then only as sharp as that order allows. Scalar only.",
+    "Spectrum": "Colour of the noise inside its band: white is flat, pink falls 3 dB per octave, brown 6; blue and violet rise. Speech-shaped is a simplified LTASS (flat to 500 Hz, then -9 dB per octave); From table follows points you load. With an equalizer in the calibration this is the spectrum at the microphone.",
+    "LoadSpectrumTable": "Load the spectrum to follow from a two-column text file: frequency in Hz and spectrum level in dB. Band levels must be converted to spectrum levels first.",
+    "SpectralSlope": "Slope of the power spectrum in dB per octave, for the Custom spectrum. Negative falls with frequency.",
+    "Distribution": "Amplitude distribution of the samples drawn before filtering. Filtering pulls it back toward Gaussian, so Uniform shows only for a wide band and a white spectrum.",
+    "IRNIterations": "Iterated rippled noise: how many times the noise is delayed and added back to itself. 0 is off. More iterations give a stronger pitch.",
+    "IRNDelay": "IRN delay in ms. The pitch is at 1/delay for a positive gain, half that for a negative one.",
+    "IRNGain": "Gain of the delayed copy in the IRN network, from -1 to 1."
   },
 
   "AMnoise": {
