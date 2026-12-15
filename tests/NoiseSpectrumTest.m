@@ -78,6 +78,103 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             testCase.verifyTrue(n.has_default_spectrum());
         end
 
+        function speechShapedIsTheSimplifiedLtass(testCase)
+            % Flat to 500 Hz and -9 dB/octave above: the stated
+            % approximation, not a published table.
+            testCase.verifyEqual(stimgen.Noise.LtassCornerHz, 500);
+            testCase.verifyEqual(stimgen.Noise.LtassSlopeDbPerOctave, -9);
+            shape = shape_(0, 0, 0.004, 1);
+            shape.Curve = "ltass";
+            g = @(f) 20 * log10(abs(stimgen.Noise.spectral_gain(f, shape, [100 16000])));
+            testCase.verifyEqual(g([125 250 500]), g(500) * [1 1 1], 'AbsTol', 1e-9);
+            testCase.verifyEqual(g([1000 2000 8000]) - g(500), [-9 -18 -36], 'AbsTol', 1e-9);
+
+            n = noise_(testCase, 6, 'HighPass', 100, 'Spectrum', "ltass");
+            lv = @(fc) band_level_(n.Signal, testCase.Fs, fc);
+            testCase.verifyEqual(lv(400) - lv(200), 0, 'AbsTol', 1.5);
+            testCase.verifyEqual(lv(4000) - lv(1000), -18, 'AbsTol', 1.5);
+            testCase.verifyEqual(lv(8000) - lv(1000), -27, 'AbsTol', 1.5);
+            testCase.verifyFalse(n.has_default_spectrum());
+            rec = n.generation_record();
+            testCase.verifyEqual(rec.Noise.Spectrum, "ltass");
+            testCase.verifyEqual(rec.Noise.Curve, "ltass");
+            fprintf('NOISESPECTRUM ltass  %+.1f dB from 1 to 4 kHz (expected -18.0), %+.1f dB from 200 to 400 Hz (expected 0)\n', ...
+                lv(4000) - lv(1000), lv(400) - lv(200));
+        end
+
+        function tableSpectrumFollowsItsPoints(testCase)
+            tmp = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            f  = [16000 200 1000 4000];             % given out of order
+            dB = [-30 0 -10 -10];
+
+            n = noise_(testCase, 8);
+            n.RandomStream = RandStream('mt19937ar', 'Seed', 8);
+            n.set_spectrum_table(f, dB);
+            testCase.verifyEqual(n.Spectrum, "table");
+            testCase.verifyEqual(n.SpectrumTable.Frequency, [200 1000 4000 16000]);
+            testCase.verifyEqual(n.SpectrumTable.LevelDb, [0 -10 -10 -30]);
+
+            % Straight lines in dB against log frequency, held at the ends.
+            shape = shape_(0, 0, 0.004, 1);
+            shape.Curve = "table";
+            shape.Table = n.SpectrumTable;
+            g = @(q) 20 * log10(abs(stimgen.Noise.spectral_gain(q, shape, [100 20000])));
+            testCase.verifyEqual(g([100 200 1000 2000 4000 8000 16000 20000]), ...
+                [0 0 -10 -10 -10 -20 -30 -30], 'AbsTol', 1e-9);
+
+            lv = @(fc) band_level_(n.Signal, testCase.Fs, fc);
+            testCase.verifyEqual(lv(2000) - lv(250), -10 + 10 * log2(250 / 200) / log2(5), 'AbsTol', 1.5);
+            testCase.verifyEqual(lv(8000) - lv(2000), -10, 'AbsTol', 1.5);
+            testCase.verifyEqual(sqrt(mean(n.Signal .^ 2)), 1, 'RelTol', 1e-9);
+
+            % Recorded, saved and restored with the stimulus.
+            rec = n.generation_record();
+            testCase.verifyEqual(rec.Noise.Table.LevelDb, [0 -10 -10 -30]);
+            back = stimgen.StimType.fromStruct(n.toStruct());
+            testCase.verifyEqual(back.Spectrum, "table");
+            testCase.verifyEqual(back.SpectrumTable, n.SpectrumTable);
+            % It is one setting, not a variant axis of eight values.
+            testCase.verifyEqual(n.get_variant_info().NumCombinations, 1);
+
+            % From a file, with a header line.
+            ffn = fullfile(tmp.Folder, 'spectrum.csv');
+            fid = fopen(ffn, 'w');
+            fprintf(fid, 'Hz,dB\n250,0\n1000,-6\n8000,-24\n');
+            fclose(fid);
+            m = noise_(testCase, 8, 'Duration', 0.2);
+            m.load_spectrum_table(ffn);
+            testCase.verifyEqual(m.Spectrum, "table");
+            testCase.verifyEqual(m.SpectrumTable.Frequency, [250 1000 8000]);
+            testCase.verifyEqual(m.SpectrumTable.LevelDb, [0 -6 -24]);
+
+            % The panel offers the loader with the table, and only then.
+            pm = m.get_prop_meta();
+            testCase.verifyEqual(pm.LoadSpectrumTable.widget, 'button');
+            testCase.verifyTrue(ismethod(m, pm.LoadSpectrumTable.callback));
+            testCase.verifySubstring(pm.LoadSpectrumTable.text, '3 points');
+            m.Spectrum = "pink";
+            testCase.verifyFalse(isfield(m.get_prop_meta(), 'LoadSpectrumTable'));
+
+            % Bad tables are refused; asking for a table that is not there
+            % is an error, not white noise.
+            testCase.verifyError(@() n.set_spectrum_table(1000, 0), 'stimgen:Noise:BadSpectrumTable');
+            testCase.verifyError(@() n.set_spectrum_table([1000 1000], [0 -3]), ...
+                'stimgen:Noise:BadSpectrumTable');
+            testCase.verifyError(@() n.set_spectrum_table([0 1000], [0 -3]), ...
+                'stimgen:Noise:BadSpectrumTable');
+            e = stimgen.Noise('Fs', testCase.Fs, 'ApplyCalibration', false);
+            e.hold_updates(true);
+            e.Spectrum = "table";
+            e.hold_updates(false);
+            testCase.verifyError(@() e.update_signal(), 'stimgen:Noise:NoSpectrumTable');
+
+            % Third-octave band levels to spectrum levels: a flat spectrum's
+            % band levels rise 10*log10(2) dB per octave.
+            sl = stimgen.Noise.band_to_spectrum_level([1000 2000 4000], [60 60 60] + [0 1 2] * 10 * log10(2));
+            testCase.verifyEqual(diff(sl), [0 0], 'AbsTol', 1e-9);
+            testCase.verifyEqual(sl(1), 60 - 10 * log10(1000 * (2 ^ (1/6) - 2 ^ (-1/6))), 'AbsTol', 1e-9);
+        end
+
         function irnHasItsPitch(testCase)
             fs = testCase.Fs;
             d  = 0.004;                         % 192 samples: a 250 Hz pitch
@@ -175,7 +272,8 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             testCase.verifyTrue(all(isfield(m, {'Spectrum', 'Distribution', 'IRNIterations'})));
             testCase.verifyFalse(any(isfield(m, {'SpectralSlope', 'IRNDelay', 'IRNGain'})));
             testCase.verifyEqual(string(m.Spectrum.itemsData), ...
-                ["white" "pink" "brown" "blue" "violet" "custom"]);
+                ["white" "pink" "brown" "blue" "violet" "custom" "ltass" "table"]);
+            testCase.verifyFalse(isfield(m, 'LoadSpectrumTable'));
 
             n.Spectrum = "custom";
             testCase.verifyTrue(isfield(n.get_prop_meta(), 'SpectralSlope'));
@@ -258,7 +356,8 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
         end
 
         function streamRefusesAnythingButWhiteGaussian(testCase)
-            for args = {{'Spectrum', "pink"}, {'Distribution', "uniform"}, {'IRNIterations', 2}}
+            for args = {{'Spectrum', "pink"}, {'Spectrum', "ltass"}, {'Distribution', "uniform"}, ...
+                        {'IRNIterations', 2}}
                 n = noise_(testCase, 1, 'Duration', 0.1, args{1}{:});
                 testCase.verifyError(@() n.open_block_generator(), 'stimgen:stream:NotStreamable');
             end
@@ -285,8 +384,18 @@ end
 
 
 function s = shape_(slope, irnN, irnDelay, irnGain)
-s = struct('Slope', slope, 'Distribution', "gaussian", 'IRNIterations', irnN, ...
+s = struct('Slope', slope, 'Curve', "none", ...
+    'Table', struct('Frequency', zeros(1, 0), 'LevelDb', zeros(1, 0)), ...
+    'Distribution', "gaussian", 'IRNIterations', irnN, ...
     'IRNDelay', irnDelay, 'IRNGain', irnGain);
+end
+
+
+function lvl = band_level_(x, fs, fc)
+% Mean power spectral density, in dB, over the third-octave band at fc.
+[p, f] = pwelch(x, hann(8192), 4096, 8192, fs);
+in = f >= fc * 2 ^ (-1/6) & f < fc * 2 ^ (1/6);
+lvl = 10 * log10(mean(p(in)));
 end
 
 

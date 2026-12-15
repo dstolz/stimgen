@@ -540,7 +540,9 @@ stream instead of auditioning it (`play_preview`), and `sync_play_button_` capti
 for the *selected* item.
 
 **The kind of noise is `Noise.spectral_gain`.** `stimgen.Noise` has `Spectrum` (white/pink/brown/
-blue/violet/custom + `SpectralSlope`), `Distribution` (gaussian/uniform) and IRN
+blue/violet/custom + `SpectralSlope`; `"ltass"`, a *simplified* speech spectrum that must stay
+labelled an approximation; `"table"` + `SpectrumTable`, a scalar struct because a multi-element
+numeric property would be a variant axis), `Distribution` (gaussian/uniform) and IRN
 (`IRNIterations`/`IRNDelay`/`IRNGain`), listed once in `Noise.SpectrumProperties` and appended to
 the `UserProperties` of every class built on it. The colour and the IRN network are one complex
 gain, `Noise.spectral_gain(f, shape, band)`, applied before the band-pass by `shape_noise` (FFT)

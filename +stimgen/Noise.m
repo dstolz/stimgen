@@ -31,6 +31,15 @@ classdef Noise < stimgen.StimType
     %                 "custom", which uses SpectralSlope in dB/octave. The
     %                 slope is of the power spectral density and holds
     %                 between HighPass and LowPass.
+    %                 "ltass" is speech-shaped noise by the common
+    %                 SIMPLIFIED long-term average speech spectrum: flat up
+    %                 to 500 Hz and falling 9 dB/octave above it
+    %                 (LtassCornerHz, LtassSlopeDbPerOctave). It is an
+    %                 approximation, not a published third-octave table.
+    %                 "table" follows SpectrumTable, frequency/level points
+    %                 you supply (set_spectrum_table, load_spectrum_table):
+    %                 the way to use a published LTASS or any other
+    %                 measured spectrum exactly.
     %   Distribution  "gaussian" or "uniform": the amplitude distribution of
     %                 the samples drawn. Filtering pulls any distribution
     %                 back toward Gaussian, so this shows only for a wide
@@ -71,7 +80,15 @@ classdef Noise < stimgen.StimType
 
         % Spectral colour inside the band; see the class help.
         Spectrum (1,1) string {mustBeMember(Spectrum, ...
-            ["white","pink","brown","blue","violet","custom"])} = "white"
+            ["white","pink","brown","blue","violet","custom","ltass","table"])} = "white"
+
+        % The points Spectrum = "table" follows: Frequency (Hz, increasing)
+        % and LevelDb (dB, relative; the spectrum level, i.e. the power
+        % spectral density), joined by straight lines in dB against log
+        % frequency and held at the end values beyond them. A scalar struct
+        % rather than a matrix, because a numeric property with more than
+        % one element is a variant axis. Set it with set_spectrum_table.
+        SpectrumTable (1,1) struct = struct('Frequency', zeros(1, 0), 'LevelDb', zeros(1, 0))
 
         % Slope of the power spectral density in dB/octave, used when
         % Spectrum is "custom" (negative falls with frequency).
@@ -118,8 +135,14 @@ classdef Noise < stimgen.StimType
 
         % The settings that say what kind of noise this is. One list, so the
         % classes built on Noise serialize and vary the same ones.
-        SpectrumProperties = ["Spectrum","SpectralSlope","Distribution", ...
+        SpectrumProperties = ["Spectrum","SpectralSlope","SpectrumTable","Distribution", ...
                               "IRNIterations","IRNDelay","IRNGain"]
+
+        % The simplified long-term average speech spectrum "ltass" draws:
+        % flat to the corner, then this slope. An approximation in common
+        % use for speech-shaped noise, not a published table.
+        LtassCornerHz = 500
+        LtassSlopeDbPerOctave = -9
 
         % Slope in dB/octave of each named colour's power spectral density.
         ColourNames  = ["white","pink","brown","blue","violet"]
@@ -161,7 +184,7 @@ classdef Noise < stimgen.StimType
             shape = obj.spectral_shape_(true);
             pad   = ceil(shape.IRNIterations * shape.IRNDelay * fs);
             x = obj.draw_(n + nb - 1 + pad, shape.Distribution);
-            if shape.Slope ~= 0 || shape.IRNIterations > 0
+            if shape.Slope ~= 0 || shape.IRNIterations > 0 || shape.Curve ~= "none"
                 x = stimgen.Noise.shape_noise(x, fs, shape, [highPass lowPass]);
             end
             y = fftfilt(b, x);
@@ -191,7 +214,71 @@ classdef Noise < stimgen.StimType
             % this class made before it had a Spectrum, a Distribution or
             % IRN: the only kind stimgen.stream.NoiseGenerator streams.
             s  = obj.spectral_shape_(false);
-            tf = s.Slope == 0 && s.IRNIterations == 0 && s.Distribution == "gaussian";
+            tf = s.Slope == 0 && s.Curve == "none" && s.IRNIterations == 0 ...
+                && s.Distribution == "gaussian";
+        end
+
+        function set_spectrum_table(obj, frequency, levelDb)
+            % set_spectrum_table(obj, frequency, levelDb)
+            % Give the points Spectrum = "table" follows, and select it.
+            %
+            % Parameters:
+            %   frequency - Hz, at least two distinct positive values
+            %   levelDb   - spectrum level (power spectral density) at each,
+            %               in dB. Only differences matter: SoundLevel sets
+            %               the level of the whole stimulus.
+            %
+            % A published table in third-octave BAND levels is not a spectrum
+            % level: band levels of a flat spectrum rise 3 dB/octave, because
+            % the bands widen. Subtract 10*log10(bandwidth) first --
+            % stimgen.Noise.band_to_spectrum_level does it for third-octave
+            % bands.
+            frequency = double(frequency(:)).';
+            levelDb   = double(levelDb(:)).';
+            if numel(frequency) < 2 || numel(frequency) ~= numel(levelDb) ...
+                    || ~all(isfinite(frequency)) || ~all(isfinite(levelDb)) || any(frequency <= 0)
+                error('stimgen:Noise:BadSpectrumTable', ...
+                    ['A spectrum table needs at least two points: positive, finite ' ...
+                     'frequencies in Hz and one finite level in dB for each.']);
+            end
+            [frequency, order] = sort(frequency);
+            if any(diff(frequency) <= 0)
+                error('stimgen:Noise:BadSpectrumTable', ...
+                    'The frequencies of a spectrum table must be distinct.');
+            end
+            % Held while both change, so the waveform is regenerated once.
+            was = obj.hold_updates(true);
+            obj.SpectrumTable = struct('Frequency', frequency, 'LevelDb', levelDb(order));
+            obj.Spectrum = "table";
+            obj.hold_updates(was);
+            if ~was
+                obj.update_signal();
+            end
+        end
+
+        function load_spectrum_table(obj, ffn)
+            % load_spectrum_table(obj)
+            % load_spectrum_table(obj, ffn)
+            % Read a spectrum table from a text file of two columns --
+            % frequency in Hz, spectrum level in dB -- with or without a
+            % header line, and select it (set_spectrum_table). With no file
+            % named, a dialog asks. The panel's "Load Spectrum Table..."
+            % button calls this.
+            if nargin < 2 || isempty(ffn)
+                [fn, pn] = uigetfile({'*.csv;*.txt', 'Two-column text (*.csv, *.txt)'}, ...
+                    'Load Spectrum Table (Hz, dB)');
+                if isequal(fn, 0)
+                    return
+                end
+                ffn = fullfile(pn, fn);
+            end
+            data = readmatrix(ffn);
+            data = data(all(isfinite(data(:, 1:min(2, end))), 2), :);
+            if size(data, 2) < 2
+                error('stimgen:Noise:BadSpectrumTable', ...
+                    '"%s" does not hold two numeric columns (Hz, dB).', ffn);
+            end
+            obj.set_spectrum_table(data(:, 1), data(:, 2));
         end
 
         function rec = generation_record(obj)
@@ -208,6 +295,8 @@ classdef Noise < stimgen.StimType
                 'LowPass',          double(obj.active_value_("LowPass")), ...
                 'Spectrum',         string(obj.Spectrum), ...
                 'SlopeDbPerOctave', s.Slope, ...
+                'Curve',            s.Curve, ...
+                'Table',            s.Table, ...
                 'Distribution',     s.Distribution, ...
                 'IRNIterations',    s.IRNIterations, ...
                 'IRNDelay',         s.IRNDelay, ...
@@ -246,8 +335,23 @@ classdef Noise < stimgen.StimType
             % The IRN network is (1 + g*exp(-j*2*pi*f*d))^n, the add-same
             % delay-and-add repeated n times. As a phase ramp the delay is
             % exact for any d, not only whole samples.
+            %
+            % "ltass" and "table" are curves rather than one slope
+            % (shape.Curve), evaluated the same way: inside the band, and
+            % held at the edge values outside it.
             fc = min(max(double(f), band(1)), band(2));
             G  = (fc ./ sqrt(band(1) * band(2))) .^ (shape.Slope / (20 * log10(2)));
+            switch shape.Curve
+                case "ltass"
+                    dB = stimgen.Noise.LtassSlopeDbPerOctave .* ...
+                        max(log2(fc ./ stimgen.Noise.LtassCornerHz), 0);
+                    G = G .* 10 .^ (dB / 20);
+                case "table"
+                    t  = shape.Table;
+                    x  = log2(t.Frequency);
+                    dB = interp1(x, t.LevelDb, min(max(log2(fc), x(1)), x(end)), 'linear');
+                    G = G .* 10 .^ ((dB - max(t.LevelDb)) / 20);
+            end
             if shape.IRNIterations > 0
                 G = G .* (1 + shape.IRNGain .* exp(-1i * 2 * pi * double(f) * shape.IRNDelay)) ...
                     .^ shape.IRNIterations;
@@ -272,6 +376,15 @@ classdef Noise < stimgen.StimType
             X(1:k + 1) = X(1:k + 1) .* stimgen.Noise.spectral_gain(f, shape, band);
             y = ifft(X, 'symmetric');
         end
+
+        function levelDb = band_to_spectrum_level(centerHz, bandLevelDb)
+            % levelDb = stimgen.Noise.band_to_spectrum_level(centerHz, bandLevelDb)
+            % Third-octave band levels as spectrum levels, for a table that
+            % is published in bands: each band level less 10*log10 of its
+            % bandwidth, centre x (2^(1/6) - 2^(-1/6)).
+            bw = double(centerHz) .* (2 ^ (1/6) - 2 ^ (-1/6));
+            levelDb = double(bandLevelDb) - 10 * log10(bw);
+        end
     end
 
     methods (Access = protected)
@@ -287,12 +400,29 @@ classdef Noise < stimgen.StimType
             else
                 val = @(name) double(obj.active_value_(name));
             end
-            if obj.Spectrum == "custom"
-                slope = val("SpectralSlope");
-            else
-                slope = stimgen.Noise.ColourSlopes(stimgen.Noise.ColourNames == obj.Spectrum);
+            curve = "none";
+            table = struct('Frequency', zeros(1, 0), 'LevelDb', zeros(1, 0));
+            switch obj.Spectrum
+                case "custom"
+                    slope = val("SpectralSlope");
+                case "ltass"
+                    slope = 0;
+                    curve = "ltass";
+                case "table"
+                    slope = 0;
+                    curve = "table";
+                    table = obj.SpectrumTable;
+                    if ~isfield(table, 'Frequency') || numel(table.Frequency) < 2
+                        error('stimgen:Noise:NoSpectrumTable', ...
+                            ['Spectrum is "table" but no table has been given. Use ' ...
+                             'set_spectrum_table or load_spectrum_table (the panel''s Load ' ...
+                             'Spectrum Table button), or choose another Spectrum.']);
+                    end
+                otherwise
+                    slope = stimgen.Noise.ColourSlopes(stimgen.Noise.ColourNames == obj.Spectrum);
             end
-            s = struct('Slope', slope, 'Distribution', string(obj.Distribution), ...
+            s = struct('Slope', slope, 'Curve', curve, 'Table', table, ...
+                'Distribution', string(obj.Distribution), ...
                 'IRNIterations', val("IRNIterations"), 'IRNDelay', val("IRNDelay"), ...
                 'IRNGain', val("IRNGain"));
             if s.IRNIterations == 0 || s.IRNGain == 0
@@ -398,9 +528,20 @@ classdef Noise < stimgen.StimType
             % there is an iteration.
             m.Spectrum = struct('label', 'Spectrum', 'widget', 'dropdown', ...
                 'items', {{'White (flat)', 'Pink (-3 dB/oct)', 'Brown (-6 dB/oct)', ...
-                           'Blue (+3 dB/oct)', 'Violet (+6 dB/oct)', 'Custom slope'}}, ...
-                'itemsData', {{'white', 'pink', 'brown', 'blue', 'violet', 'custom'}}, ...
+                           'Blue (+3 dB/oct)', 'Violet (+6 dB/oct)', 'Custom slope', ...
+                           'Speech-shaped (LTASS, simplified)', 'From table'}}, ...
+                'itemsData', {{'white', 'pink', 'brown', 'blue', 'violet', 'custom', ...
+                               'ltass', 'table'}}, ...
                 'tooltip', stimgen.util.tooltip(obj, 'Spectrum'));
+            if obj.Spectrum == "table"
+                % An action, not a property: the table is a struct, which no
+                % widget edits.
+                m.LoadSpectrumTable = struct('widget', 'button', 'label', 'Spectrum Table', ...
+                    'text', sprintf('Load Spectrum Table... (%d points)', ...
+                        numel(obj.SpectrumTable.Frequency)), ...
+                    'callback', 'load_spectrum_table', ...
+                    'tooltip', stimgen.util.tooltip(obj, 'LoadSpectrumTable'));
+            end
             if obj.Spectrum == "custom"
                 m.SpectralSlope = struct('label', 'Spectral Slope (dB/octave)', 'format', '%g', ...
                     'limits', [-24 24], ...

@@ -18,7 +18,7 @@ of the onset/offset ramp from a catalog of window functions -- see
 | Class | Summary | `CalibrationType` | `Normalization` |
 | --- | --- | --- | --- |
 | [`Tone`](#tone) | Pure sine tone | `"tone"` | `"absmax"` |
-| [`Noise`](#noise) | Band-limited noise: white, pink, brown, blue, violet or a custom slope; Gaussian or uniform; optionally iterated rippled noise | `"filter"` | `"rms"` |
+| [`Noise`](#noise) | Band-limited noise: white, pink, brown, blue, violet, a custom slope, speech-shaped (simplified LTASS) or a spectrum table; Gaussian or uniform; optionally iterated rippled noise | `"filter"` | `"rms"` |
 | [`AMnoise`](#amnoise) | Sinusoidally amplitude-modulated noise | `"filter"` | `"rms"` |
 | [`AM`](#am) | The sinusoidal modulator of `AMnoise` on its own, with no carrier | `"filter"` | `"rms"` |
 | [`AttackModNoise`](#attackmodnoise) | Attack/decay-shaped modulated noise | `"filter"` | `"rms"` |
@@ -108,7 +108,8 @@ band-pass designed from what its edges must achieve.
 | `LowPass` | yes | Hz, upper band edge: the -6 dB point |
 | `TransitionWidth` | no | Hz, full width of the transition band centred on each edge. `0` (default) = a tenth of the narrowest of `HighPass`, `LowPass - HighPass` and `Fs/2 - LowPass` |
 | `StopbandAttenuation` | no | dB, minimum rejection outside the transition bands (default 60) |
-| `Spectrum` | no | `"white"` (default, flat), `"pink"` (-3 dB/octave), `"brown"` (-6), `"blue"` (+3), `"violet"` (+6), or `"custom"` |
+| `Spectrum` | no | `"white"` (default, flat), `"pink"` (-3 dB/octave), `"brown"` (-6), `"blue"` (+3), `"violet"` (+6), `"custom"`, `"ltass"` (speech-shaped, simplified) or `"table"` |
+| `SpectrumTable` | no | struct of `Frequency` (Hz) and `LevelDb` that `"table"` follows; set with `set_spectrum_table(f, dB)` or `load_spectrum_table(file)` |
 | `SpectralSlope` | yes | dB/octave of the power spectral density, read only when `Spectrum` is `"custom"` |
 | `Distribution` | no | `"gaussian"` (default) or `"uniform"`: the amplitude distribution of the samples drawn |
 | `IRNIterations` | yes | Iterated rippled noise: number of delay-and-add iterations. `0` (default) is off |
@@ -141,6 +142,18 @@ before these settings existed. Three independent settings change that, all appli
 - **`Spectrum`** — a power-law slope of the power spectral density between `HighPass` and `LowPass`.
   Outside the band the gain is held at its edge value, so a falling slope does not pile energy below
   the band for the band-pass to remove.
+- **`"ltass"`** is speech-shaped noise by the **simplified** long-term average speech spectrum in common
+  use: flat up to 500 Hz, falling 9 dB/octave above (`Noise.LtassCornerHz`,
+  `Noise.LtassSlopeDbPerOctave`). It is an approximation and is labelled as one; it is not a published
+  third-octave table.
+- **`"table"`** follows points you supply, joined by straight lines in dB against log frequency and
+  held at the end values beyond them. This is how to use a published LTASS (or any measured spectrum)
+  exactly: `n.set_spectrum_table(freqHz, levelDb)`, or `n.load_spectrum_table('ltass.csv')` for a
+  two-column text file (the panel's **Load Spectrum Table...** button). The levels are *spectrum*
+  levels (power spectral density). A table published as third-octave **band** levels must be converted
+  first — band levels of a flat spectrum rise 3 dB/octave because the bands widen —
+  with `stimgen.Noise.band_to_spectrum_level(centerHz, bandLevelDb)`. Only differences between the
+  levels matter. `"table"` with no table is an error (`stimgen:Noise:NoSpectrumTable`), not white noise.
 - **`Distribution`** — what the samples are drawn from. Any filtering pulls a distribution back toward
   Gaussian (a sum of many samples), so `"uniform"` shows only for a wide band and a white spectrum.
 - **IRN** (`IRNIterations > 0`) — the noise is delayed by `IRNDelay`, scaled by `IRNGain` and added back
