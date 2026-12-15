@@ -103,9 +103,21 @@ The run is atomic: an error, an abort or Stop leaves the calibration exactly as 
 ## The window
 
 Left: target, fit settings, protection limits, the actions, and the last result in words. A blank
-option field means "the default". Right: the response plot (target and tolerance, speaker alone,
-speaker + filter, filter gain), the error against frequency, and the worst error per iteration. The
-plots update after every measurement.
+option field means "the default".
+
+Right, all redrawn live — once when each filter has been designed, and again when it has been measured:
+
+| Plot | Shows |
+| --- | --- |
+| Response | target and tolerance band, the speaker alone, and the speaker through the current filter. Earlier iterations stay on screen, faded, so the response can be watched closing on the target. Circles mark points a limit is holding |
+| Filter gain | the filter being made, in dB re its peak: the gain asked of it (dotted), the ceiling the protection limits allow (dashed), and what the FIR realizes; earlier iterations faded |
+| Filter impulse response | the FIR taps, centred on the main tap, against time in ms |
+| Error | measured minus target against frequency, with the tolerance |
+| Convergence | worst error per iteration against the tolerance |
+
+The titles and the status line name the iteration and what is happening in it ("filter designed ...
+Measuring", then the worst error). Opening the window on a calibration that already holds a fit draws
+the same plots from the stored record.
 
 | Button | Does |
 | --- | --- |
@@ -139,8 +151,10 @@ eng.save('rig.esgc');
 - `filter`, `grpDelay` — the `digitalFilter` and its group delay in samples
 - `target`, `targetText` — `TargetShape.to_struct()` and a one-line description
 - `design` — taps, method, band, `sampleRate`, and every tolerance and limit the fit ran under
-- `fit` — `frequency`, `target_db`, `speaker_db`, `achieved_db`, `error_db`, `filter_db`, `limited`,
-  `two_sided`; `max_error_db`, `rms_error_db`, `unfiltered_max_error_db`; `iteration`, `iterations`,
+- `fit` — `frequency`, `target_db`, `speaker_db`, `achieved_db`, `error_db`, `filter_db`,
+  `required_db` and `ceiling_db` (the gain asked of the filter and the limit on it, dB re the filter's
+  peak), `limited`, `two_sided`; `history_achieved_db` and `history_filter_db` (one column per
+  iteration); `max_error_db`, `rms_error_db`, `unfiltered_max_error_db`; `iteration`, `iterations`,
   the per-iteration histories; `passed`, `stopReason`, `limitsHit`; the voltages used, `peakLevelDb`,
   `fittedOn`, `measuredWith`
 
@@ -153,3 +167,10 @@ not derived from a table. `Engine.describe()` reports it.
 Stimulus classes do not use the shaped filter: `apply_calibration` still equalizes through
 `CalibrationData.filter`. Use `apply_shaped_filter` in a script, or load the exported taps into a
 hardware FIR.
+
+## Drawing a fit yourself
+
+`fit_shaped_filter(..., IterationFcn=@f)` calls `f(run)` after the speaker is measured
+(`run.phase == "speaker"`), then twice per iteration: `"designed"` (with `coefficients`, `filter_db`,
+`required_db`, `ceiling_db`) and `"measured"` (with `achieved_db`, `error_db`, `max_error_db` and the
+histories). The window is built on nothing else. An error in the callback is logged and ignored.

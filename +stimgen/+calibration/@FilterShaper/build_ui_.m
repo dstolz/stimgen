@@ -3,12 +3,12 @@ function build_ui_(obj)
 %
 % Layout: a header line across the top; on the left the target, the fit
 % settings, the protection limits, the actions and a text report; on the
-% right the response plot over the error and convergence plots; a status
-% line along the bottom.
+% right the response plot, the filter's gain and impulse response, and the
+% error and convergence plots; a status line along the bottom.
 
 tip = @(key) stimgen.util.tooltip('FilterShaper', key);
 
-f = uifigure('Name', 'Filter Shaper', 'Position', [140 90 1180 800]);
+f = uifigure('Name', 'Filter Shaper', 'Position', [120 60 1280 880]);
 f.DeleteFcn = @(~,~) delete(obj);
 obj.Figure = f;
 
@@ -97,42 +97,28 @@ obj.handles.Report = uitextarea(left, 'Editable', 'off', ...
     'FontName', 'Consolas', 'FontSize', 11, 'Tooltip', tip('Report'));
 
 % ---- Right column: plots ----
+% Top: the response being matched. Middle: the filter being made -- its gain
+% against what was asked of it and the ceiling the limits allow, and its
+% taps. Bottom: how far off the match is, across frequency and by iteration.
+% All six redraw as each filter is designed and again as it is measured.
 right = uigridlayout(g);
 right.Layout.Row    = 2;
 right.Layout.Column = 2;
-right.ColumnWidth   = {'2x', '1x'};
-right.RowHeight     = {'2x', '1x'};
+right.ColumnWidth   = {'3x', '2x'};
+right.RowHeight     = {'2x', '1.4x', '1x'};
 right.Padding       = [0 0 0 0];
 right.RowSpacing    = 4;
 
-ax = uiaxes(right);
-ax.Layout.Row = 1;
-ax.Layout.Column = [1 2];
-ax.XScale = 'log';
-grid(ax, 'on'); box(ax, 'on');
-title(ax, 'Response');
-xlabel(ax, 'frequency (Hz)');
-ylabel(ax, 'dB re passband');
-obj.handles.AxResponse = ax;
-
-ax = uiaxes(right);
-ax.Layout.Row = 2;
-ax.Layout.Column = 1;
-ax.XScale = 'log';
-grid(ax, 'on'); box(ax, 'on');
-title(ax, 'Error (measured - target)');
-xlabel(ax, 'frequency (Hz)');
-ylabel(ax, 'dB');
-obj.handles.AxError = ax;
-
-ax = uiaxes(right);
-ax.Layout.Row = 2;
-ax.Layout.Column = 2;
-grid(ax, 'on'); box(ax, 'on');
-title(ax, 'Convergence');
-xlabel(ax, 'iteration');
-ylabel(ax, 'worst error (dB)');
-obj.handles.AxConverge = ax;
+obj.handles.AxResponse = axes_(right, 1, [1 2], true, ...
+    'Response', 'frequency (Hz)', 'dB re passband');
+obj.handles.AxFilter = axes_(right, 2, 1, true, ...
+    'Filter gain', 'frequency (Hz)', 'dB re filter peak');
+obj.handles.AxTaps = axes_(right, 2, 2, false, ...
+    'Filter impulse response', 'time (ms)', 'tap value');
+obj.handles.AxError = axes_(right, 3, 1, true, ...
+    'Error (measured - target)', 'frequency (Hz)', 'dB');
+obj.handles.AxConverge = axes_(right, 3, 2, false, ...
+    'Convergence', 'iteration', 'worst error (dB)');
 
 % ---- Status ----
 s = uilabel(g, 'Text', '', 'FontColor', [0.35 0.35 0.35]);
@@ -151,6 +137,20 @@ pg.ColumnWidth = {'1x', 110};
 pg.RowHeight   = repmat({22}, 1, nRows);
 pg.Padding     = [6 4 6 4];
 pg.RowSpacing  = 3;
+end
+
+function ax = axes_(parent, row, col, logX, titleText, xText, yText)
+% One plot of the right-hand column.
+ax = uiaxes(parent);
+ax.Layout.Row    = row;
+ax.Layout.Column = col;
+if logX
+    ax.XScale = 'log';
+end
+grid(ax, 'on'); box(ax, 'on');
+title(ax, titleText);
+xlabel(ax, xText);
+ylabel(ax, yText);
 end
 
 function h = number_row_(pg, labelText, tipText, value, limits, callback)

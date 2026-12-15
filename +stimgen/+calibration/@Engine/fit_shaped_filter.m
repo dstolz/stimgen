@@ -89,9 +89,14 @@ function results = fit_shaped_filter(obj, target, options)
 %   AbortOnClipping  - abort when the response looks clipped (default true)
 %
 % Name-Value Parameters (other):
-%   IterationFcn     - function handle called with the running record after
-%                      each measurement, for a host to draw progress. Its
-%                      errors are logged and ignored.
+%   IterationFcn     - function handle called with the running record, for
+%                      a host to draw progress: once after the speaker is
+%                      measured (phase "speaker"), then for every iteration
+%                      once when its filter has been designed ("designed":
+%                      filter_db, required_db, ceiling_db, coefficients) and
+%                      once when it has been measured ("measured":
+%                      achieved_db, error_db and the histories). Its errors
+%                      are logged and ignored.
 %
 % Returns:
 %   results - struct, also stored as CalibrationData.shapedFilter:
@@ -100,7 +105,11 @@ function results = fit_shaped_filter(obj, target, options)
 %     design - taps, method, band, sampleRate and every tolerance and limit
 %              the fit ran under
 %     fit    - frequency, target_db, speaker_db, achieved_db, error_db,
-%              filter_db, limited, two_sided (all (N,1)); max_error_db,
+%              filter_db, required_db, ceiling_db (the gain asked of the
+%              filter and the ceiling the limits put on it, dB re the
+%              filter's peak), limited, two_sided (all (N,1));
+%              history_achieved_db, history_filter_db ((N,iterations): every
+%              iteration's measured response and filter); max_error_db,
 %              rms_error_db, unfiltered_max_error_db; iteration (the one
 %              kept), iterations (run), history_max_error_db,
 %              history_rms_error_db; passed, stopReason, limitsHit;
@@ -272,7 +281,10 @@ run = struct('frequency', freqs(:), 'target_db', T(:), 'two_sided', two(:), ...
     'iteration', 0, 'iterations', 0, ...
     'history_max_error_db', zeros(1, 0), 'history_rms_error_db', zeros(1, 0), ...
     'passed', false, 'stopReason', "", 'limitsHit', strings(1, 0), ...
-    'tolerance_db', options.ToleranceDb, 'judge_depth_db', options.JudgeDepthDb);
+    'tolerance_db', options.ToleranceDb, 'judge_depth_db', options.JudgeDepthDb, ...
+    'phase', "speaker", 'max_iterations', options.MaxIterations, 'sample_rate', fs, ...
+    'required_db', nan(n, 1), 'ceiling_db', nan(n, 1), 'coefficients', zeros(1, 0), ...
+    'history_achieved_db', zeros(n, 0), 'history_filter_db', zeros(n, 0));
 
 obj.begin_run_();
 best = [];
@@ -292,12 +304,27 @@ try
     Ssm = smooth_(S, freqs, options.SmoothingOctaves);
 
     % --- 2-4. Design, measure, correct ----------------------------------------
-    [C, limited, hit] = clamp_(T - Ssm, freqs, pass, lim);
+    [C, limited, hit, top] = clamp_(T - Ssm, freqs, pass, lim);
     stopReason = "measureOnly";
 
     for it = 1:options.MaxIterations
         cap.iteration = it;
         [filt, gd] = design_(obj, C, freqs, fGrid, pass, nCoef, fs, nyq, options.DesignMethod);
+        filterDb = filter_db_(filt, freqs, fs);
+
+        % The host is shown each filter as it is made, before the measurement
+        % that judges it: the gain asked for, the ceiling the limits put on
+        % it, and what the FIR realizes, all referenced to the filter's peak.
+        run.phase        = "designed";
+        run.iteration    = it;
+        run.filter_db    = filterDb;
+        run.required_db  = C(:) - max(C);
+        run.ceiling_db   = top(:) - max(C);
+        run.coefficients = double(filt.Coefficients(:)).';
+        run.limited      = limited(:);
+        run.limitsHit    = hit;
+        run.achieved_db  = nan(n, 1);
+        report_(options.IterationFcn, run);
 
         % The filter is peak-referenced, so this is normally a no-op; a design
         % that overshoots its own specification is scaled back, never played.
@@ -320,21 +347,21 @@ try
         if isempty(best) || maxErr < best.max_error_db
             best = struct('filter', filt, 'grpDelay', gd, 'iteration', it, ...
                 'achieved_db', Aal(:), 'error_db', E(:), 'limited', limited(:), ...
-                'filter_db', filter_db_(filt, freqs, fs), ...
+                'filter_db', filterDb, 'required_db', run.required_db, ...
+                'ceiling_db', run.ceiling_db, ...
                 'max_error_db', maxErr, 'rms_error_db', rmsErr, ...
                 'limitsHit', hit, 'driveScale', driveScale);
         end
 
         % The host sees the iteration just measured, not the best so far: it
         % is watching the loop, and the kept one is reported at the end.
+        run.phase        = "measured";
         run.achieved_db  = Aal(:);
         run.error_db     = E(:);
-        run.limited      = limited(:);
-        run.filter_db    = filter_db_(filt, freqs, fs);
         run.max_error_db = maxErr;
         run.rms_error_db = rmsErr;
-        run.iteration    = it;
-        run.limitsHit    = hit;
+        run.history_achieved_db(:, end + 1) = Aal(:);
+        run.history_filter_db(:, end + 1)   = filterDb;
         run.passed       = maxErr <= options.ToleranceDb;
         report_(options.IterationFcn, run);
 
@@ -355,7 +382,7 @@ try
         step(~two) = options.StepFraction .* over(~two);
         step = max(min(step, options.MaxStepDb), -options.MaxStepDb);
 
-        [Cnew, limited, hit] = clamp_(C - step, freqs, pass, lim);
+        [Cnew, limited, hit, top] = clamp_(C - step, freqs, pass, lim);
         if max(abs(Cnew - C)) < 0.05
             % Nothing left to change: the limits hold every point that is
             % still in error.
@@ -404,7 +431,11 @@ fit = struct( ...
     'achieved_db', nan(n, 1), ...
     'error_db',    nan(n, 1), ...
     'filter_db',   nan(n, 1), ...
+    'required_db', nan(n, 1), ...
+    'ceiling_db',  nan(n, 1), ...
     'limited',     false(n, 1), ...
+    'history_achieved_db', run.history_achieved_db, ...
+    'history_filter_db',   run.history_filter_db, ...
     'max_error_db', nan, ...
     'rms_error_db', nan, ...
     'unfiltered_max_error_db', run.unfiltered_max_error_db, ...
@@ -436,7 +467,8 @@ end
 
 results.filter   = best.filter;
 results.grpDelay = best.grpDelay;
-for f = ["achieved_db", "error_db", "filter_db", "limited", "max_error_db", ...
+for f = ["achieved_db", "error_db", "filter_db", "required_db", "ceiling_db", ...
+         "limited", "max_error_db", ...
          "rms_error_db", "iteration", "limitsHit", "driveScale"]
     results.fit.(f) = best.(f);
 end
@@ -553,7 +585,7 @@ end
 
 
 % ------------------------------------------------------------------------ %
-function [C, limited, hit] = clamp_(C, freqs, pass, lim)
+function [C, limited, hit, top] = clamp_(C, freqs, pass, lim)
 % Apply the protection limits to a required filter gain (dB, relative).
 %
 % The boost ceiling is stated against the mean passband gain of the filter

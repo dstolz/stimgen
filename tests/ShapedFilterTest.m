@@ -120,6 +120,69 @@ classdef ShapedFilterTest < matlab.unittest.TestCase
             testCase.verifyLessThanOrEqual(rig.PeakPlayed, eng.ExcitationVoltage * (1 + 1e-9));
         end
 
+        function callbackSeesEachFilterAsItIsMade(testCase)
+            % What a live display is drawn from: the speaker, then for every
+            % iteration the filter as designed and the response as measured.
+            [eng, rig] = testCase.engine_();
+            rig.TiltDbPerOctave = 2;
+            seen = containers.Map('KeyType', 'double', 'ValueType', 'any');
+            r = eng.fit_shaped_filter( ...
+                stimgen.calibration.TargetShape.bandpass([2000 8000], 12), ...
+                testCase.Fast{:}, 'ToleranceDb', 1.5, 'StepFraction', 0.5, ...
+                'MaxIterations', 4, 'IterationFcn', @(run) keep_(seen, run));
+            k = r.fit.iterations;
+            n = numel(r.fit.frequency);
+            testCase.assertGreaterThanOrEqual(k, 2);
+            testCase.assertEqual(double(seen.Count), 1 + 2 * k);
+
+            first = seen(1);
+            testCase.verifyEqual(first.phase, "speaker");
+            testCase.verifyEmpty(first.coefficients);
+            testCase.verifyTrue(all(isfinite(first.speaker_db)));
+            testCase.verifyTrue(all(isnan(first.filter_db)));
+            testCase.verifyEqual(first.max_iterations, 4);
+            testCase.verifyEqual(first.sample_rate, rig.sample_rate());
+
+            for it = 1:k
+                d = seen(2 * it);
+                m = seen(2 * it + 1);
+                testCase.verifyEqual(d.phase, "designed");
+                testCase.verifyEqual(d.iteration, it);
+                testCase.verifyNumElements(d.coefficients, 513);
+                % A linear-phase FIR: the taps are symmetric.
+                testCase.verifyEqual(d.coefficients, fliplr(d.coefficients), 'AbsTol', 1e-9);
+                testCase.verifyTrue(all(isfinite(d.filter_db)));
+                % Asked for, allowed and realized, all re the filter's peak.
+                testCase.verifyEqual(max(d.required_db), 0, 'AbsTol', 1e-9);
+                testCase.verifyTrue(all(d.required_db <= d.ceiling_db + 1e-6));
+                testCase.verifyLessThanOrEqual(max(d.filter_db), 0.5);
+                testCase.verifyLessThan(max(abs(d.filter_db - d.required_db)), 6);
+                % Designed, not yet measured.
+                testCase.verifyTrue(all(isnan(d.achieved_db)));
+                testCase.verifySize(d.history_achieved_db, [n, it - 1]);
+
+                testCase.verifyEqual(m.phase, "measured");
+                testCase.verifyEqual(m.iteration, it);
+                testCase.verifyEqual(m.coefficients, d.coefficients);
+                testCase.verifyTrue(all(isfinite(m.achieved_db)));
+                testCase.verifySize(m.history_achieved_db, [n, it]);
+                testCase.verifySize(m.history_filter_db, [n, it]);
+                testCase.verifyEqual(m.history_achieved_db(:, it), m.achieved_db);
+                testCase.verifyEqual(m.history_filter_db(:, it), d.filter_db);
+                testCase.verifyEqual(m.max_error_db, r.fit.history_max_error_db(it));
+            end
+
+            % The stored record keeps every iteration, and its kept one.
+            f = r.fit;
+            testCase.verifySize(f.history_achieved_db, [n, k]);
+            testCase.verifyEqual(f.history_filter_db(:, f.iteration), f.filter_db);
+            testCase.verifyEqual(f.history_achieved_db(:, f.iteration), f.achieved_db);
+            testCase.verifyTrue(all(isfinite(f.required_db)));
+            testCase.verifyTrue(all(isfinite(f.ceiling_db)));
+            kept = seen(2 * f.iteration);
+            testCase.verifyEqual(double(r.filter.Coefficients(:)).', kept.coefficients);
+        end
+
         function measureOnlyStoresNothing(testCase)
             [eng, rig] = testCase.engine_();
             r = eng.fit_shaped_filter(stimgen.calibration.TargetShape.lowpass(4000, 24), ...
@@ -461,4 +524,8 @@ end
 function t = text_(lines)
 % A column of report lines as one char vector.
 t = char(strjoin(reshape(string(lines), 1, []), newline));
+end
+
+function keep_(seen, run)
+seen(double(seen.Count) + 1) = run;
 end
