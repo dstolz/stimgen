@@ -65,7 +65,9 @@ classdef NoiseGenerator < stimgen.stream.BlockGenerator
             fs  = obj.Fs;
             B   = obj.BlockLength;
             cal = stim.Calibration;
-            C   = cal.CalibrationData;
+            % The stimulus's own choice of output filter: the equalizer, or
+            % the shaped filter (stimgen.util.output_filter_view).
+            C   = stimgen.util.output_filter_view(cal.CalibrationData, stim.OutputFilter);
             warnings = strings(1, 0);
 
             % --- the cascade: band taps, then the equalizer, once ------------

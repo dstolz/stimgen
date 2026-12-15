@@ -34,6 +34,17 @@ classdef (Hidden) StimType < handle & matlab.mixin.Heterogeneous & matlab.mixin.
         ApplyCalibration (1,1) logical = true;
         ApplyWindow      (1,1) logical = true;
 
+        % Which of the calibration's two FIRs a filter-calibrated stimulus
+        % plays through: "equalizer" (Engine.design_filter, flat) or
+        % "shaped" (Engine.fit_shaped_filter, a low-pass, high-pass or
+        % band-pass response). The level rule is the same for both --
+        % filter, renormalize, scale to the table voltage -- so SoundLevel
+        % is the level of the whole stimulus either way. It also selects the
+        % filter for this stimulus's noise Background. "shaped" with no
+        % shaped filter in the calibration is an error at generation, never
+        % a silent fall back. See stimgen.util.output_filter_view.
+        OutputFilter (1,1) string {mustBeMember(OutputFilter, ["equalizer", "shaped"])} = "equalizer"
+
         Fs             (1,1) double {mustBePositive,mustBeFinite} = 97656.25; % Hz
 
         VariantSelectionMode (1,1) string {mustBeMember(VariantSelectionMode,["Serial","ShuffleUniform","ShuffleLeastUsed","CustomSelector"])} = "Serial"
@@ -106,7 +117,7 @@ classdef (Hidden) StimType < handle & matlab.mixin.Heterogeneous & matlab.mixin.
     % last, after the calibration (see fromStruct).
     properties (Constant, Hidden)
         CoreProperties (1,:) string = ["Fs","ApplyWindow","SoundLevel","Duration", ...
-            "WindowDuration","WindowFcn", ...
+            "WindowDuration","WindowFcn","OutputFilter", ...
             "VariantSelectionMode","VariantCombinationMode", ...
             "VariantSelectorClass","VariantSelectorConfig","VariantReselectOnUpdate"]
 
@@ -330,6 +341,7 @@ classdef (Hidden) StimType < handle & matlab.mixin.Heterogeneous & matlab.mixin.
         tf = is_variant_policy_property_(obj, propName)                           % True for variant-policy property names
         d = active_duration_(obj)                                                  % Duration of the active combination, without reselecting
         value = active_value_(obj, propName)                                       % Any property of the active combination, without reselecting
+        tf = uses_output_filter_(obj)                                              % True when OutputFilter changes what this stimulus plays
         tf = supports_background_(obj)                                             % False for a class that cannot be embedded (CapturedSignal)
         L = background_level_(obj)                                                 % Level of the background for the active combination
         tf = is_inactive_background_property_(obj, propName)                      % A Background* property the current Background does not use

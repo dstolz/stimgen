@@ -100,8 +100,8 @@ observable) is published per measurement regardless of `ShowLivePlots`.
 toward a `stimgen.calibration.TargetShape` (low-pass, high-pass or band-pass; nothing else). It
 measures the speaker with a chirp, designs an FIR, measures speaker+filter, and feeds the error
 back until it is within tolerance; the result is `CalibrationData.shapedFilter` (`.esgc` schema 5),
-a record of its own that never touches `CalibrationData.filter`, and no `StimType` reads it
-(`Engine.apply_shaped_filter` is the consumer). `stimgen.calibration.FilterShaper` (in
+a record of its own that never touches `CalibrationData.filter`. A stimulus opts in to it with
+`StimType.OutputFilter = "shaped"` (default `"equalizer"`); see **One output filter view** below. `stimgen.calibration.FilterShaper` (in
 `+calibration/@FilterShaper/`) is its window, opened from CalibrationGui's Tools menu with
 `with_busy_state_` as its `RunGuard`, so one busy state and one Stop cover both windows. The fit
 is shape-only (no LUT, no mic sensitivity) and atomic. It has two ways out that must stay
@@ -555,6 +555,19 @@ the read pointers or releases the device mid-`step`, which crashes MATLAB with a
 Keep the `inFrame_` guard, and keep `halt_()`/`stop()` retiring the timer *before* the device.
 Nothing in `tests/` opens the audio device: a test that called `start()` would play through the
 speakers of whoever ran it.
+
+**One output filter view.** `StimType.OutputFilter` (`"equalizer"` | `"shaped"`, non-vectorizable,
+in `CoreProperties`) picks which of the calibration's two FIRs a stimulus plays through, and
+`stimgen.util.output_filter_view(calData, which)` is the only place that choice is resolved: it
+returns the calibration data with the chosen filter in the equalizer's fields (`filter`,
+`filterGrpDelay`, `filterDesign.sampleRate`). All six readers of the equalizer call it first and
+then read those fields as before: `@StimType/apply_calibration.m`, `SoundFile`, `@Patch/apply_calibration.m`,
+`ContinuousNoise`, `stimgen.util.background_source` (via `background_spec_`'s `OutputFilter`, which
+is also in the background `Key`) and `stimgen.stream.NoiseGenerator`. A new reader does the same;
+do not read `CalibrationData.shapedFilter` directly in a stimulus. The level rule is unchanged
+(filter, renormalize, table voltage), `"shaped"` with no shaped filter raises
+`stimgen:util:noShapedFilter` and empties `Signal` rather than falling back, and the panel row
+appears only where `uses_output_filter_()` says it changes the waveform.
 
 **Calibration coupling.** A subclass's `CalibrationType` constant (`"tone"`, `"click"`,
 `"filter"`, `"swept_sine"`) selects which LUT `apply_calibration` interpolates and which property

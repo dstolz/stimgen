@@ -33,7 +33,9 @@ function B = background_source(spec, calibration, nEpoch)
 % Parameters:
 %   spec        - struct, as stimgen.StimType.background_spec_ returns:
 %                 Type ("Noise"|"Tone"), Level, HighPass, LowPass, Frequency,
-%                 LoopDuration, Seed, Fs, ApplyCalibration
+%                 LoopDuration, Seed, Fs, ApplyCalibration, and optionally
+%                 OutputFilter ("equalizer" by default; see
+%                 stimgen.util.output_filter_view)
 %   calibration - stimgen.StimCalibration of the stimulus being embedded
 %   nEpoch      - (optional) number of samples. Noise only: return that many
 %                 samples of FRESH noise (global stream, not looped, not
@@ -101,7 +103,8 @@ end
 
 key = sprintf('Noise|L=%.10g|HP=%.10g|LP=%.10g|D=%.10g|S=%d|X=%.10g|Fs=%.10g|%s', ...
     spec.Level, spec.HighPass, spec.LowPass, spec.LoopDuration, ...
-    round(spec.Seed), Crossfade, fs, fingerprint_(calibration, calibrated, "filter", NaN, spec.Level));
+    round(spec.Seed), Crossfade, fs, ...
+    fingerprint_(calibration, calibrated, "filter", NaN, spec.Level, output_filter_(spec)));
 
 persistent memo
 if isempty(memo)
@@ -125,7 +128,7 @@ end
 % Guard samples at both ends, discarded: the equalizer's zero-padded edges.
 guard = 0;
 if calibrated
-    calData = calibration.CalibrationData;
+    calData = stimgen.util.output_filter_view(calibration.CalibrationData, output_filter_(spec));
     if isfield(calData, 'filter') && ~isempty(calData.filter) && isfield(calData, 'filterGrpDelay')
         guard = 2 * round(double(calData.filterGrpDelay));
     end
@@ -206,7 +209,7 @@ function nz = noise_(spec, calibration, calibrated, fs, nSamples, stream)
 nz = stimgen.Noise('Fs', fs, 'Duration', nSamples / fs, ...
     'HighPass', double(spec.HighPass), 'LowPass', double(spec.LowPass), ...
     'SoundLevel', double(spec.Level), 'ApplyWindow', false, ...
-    'ApplyCalibration', calibrated);
+    'ApplyCalibration', calibrated, 'OutputFilter', output_filter_(spec));
 if calibrated
     nz.Calibration = calibration;
 end
@@ -252,7 +255,7 @@ end
 end
 
 
-function text = fingerprint_(calibration, calibrated, type, value, level)
+function text = fingerprint_(calibration, calibrated, type, value, level, outputFilter)
 % What of the calibration decides this background's waveform, as text for the
 % key: the drive voltage the tables give for it and, for noise, the equalizer
 % that shapes it. Two calibrations that would scale and shape the background
@@ -266,11 +269,32 @@ end
 v = calibration.compute_adjusted_voltage(type, value, level);
 text = sprintf('cal:v=%.10g', v);
 if type == "filter"
-    calData = calibration.CalibrationData;
+    % The filter the background plays through: the equalizer, or the shaped
+    % filter when the stimulus chose it. Named in the key as well as
+    % fingerprinted, so two stimuli share a background only when they made
+    % the same choice.
+    if nargin < 6
+        outputFilter = "equalizer";
+    end
+    calData = stimgen.util.output_filter_view(calibration.CalibrationData, outputFilter);
     if isfield(calData, 'filter') && ~isempty(calData.filter)
         h = filter_taps_(calData.filter);
-        text = sprintf('%s|eq=%d:%.10g:%.10g', text, numel(h), sum(abs(h)), sum(h .* (1:numel(h))));
+        label = 'eq';                      % the equalizer's key text is unchanged
+        if outputFilter == "shaped"
+            label = 'shaped';
+        end
+        text = sprintf('%s|%s=%d:%.10g:%.10g', text, label, numel(h), ...
+            sum(abs(h)), sum(h .* (1:numel(h))));
     end
+end
+end
+
+
+function w = output_filter_(spec)
+% The spec's OutputFilter; "equalizer" for a spec written before it existed.
+w = "equalizer";
+if isfield(spec, 'OutputFilter') && ~isempty(spec.OutputFilter)
+    w = string(spec.OutputFilter);
 end
 end
 

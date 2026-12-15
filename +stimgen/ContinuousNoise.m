@@ -142,14 +142,19 @@ classdef ContinuousNoise < stimgen.Noise & stimgen.continuous.Playable
                 return
             end
             C = obj.Calibration;
-            if ~isa(C, 'stimgen.StimCalibration') || isempty(C.CalibrationData) ...
-                    || ~isfield(C.CalibrationData, 'filter') || isempty(C.CalibrationData.filter)
+            if ~isa(C, 'stimgen.StimCalibration') || isempty(C.CalibrationData)
+                return
+            end
+            % The equalizer, or the shaped filter when this stimulus chose
+            % it; a shaped filter the calibration does not hold raises.
+            calData = stimgen.util.output_filter_view(C.CalibrationData, obj.OutputFilter);
+            if ~isfield(calData, 'filter') || isempty(calData.filter)
                 return
             end
 
-            stimgen.util.assert_filter_rate(C.CalibrationData, fsValue);
+            stimgen.util.assert_filter_rate(calData, fsValue);
 
-            Hd = C.CalibrationData.filter;
+            Hd = calData.filter;
             try
                 if isnumeric(Hd)
                     h = freqz(Hd, 1, binHz, fsValue);
@@ -178,6 +183,13 @@ classdef ContinuousNoise < stimgen.Noise & stimgen.continuous.Playable
         function tf = supports_background_(~)
             % This is itself the ongoing sound; it is not embedded in one.
             tf = false;
+        end
+
+        % -----------------------------------------------------------------
+        function tf = uses_output_filter_(~)
+            % The filter is folded in as a magnitude response here rather
+            % than by the base class (suppressCalFilter_), but it is applied.
+            tf = true;
         end
 
         % -----------------------------------------------------------------

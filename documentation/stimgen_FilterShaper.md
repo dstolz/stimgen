@@ -191,11 +191,43 @@ The filter realizes its fitted magnitude only at `design.sampleRate`; `apply_sha
 waveform at another rate. Re-sweeping a lookup table does not remove it: it is a direct measurement,
 not derived from a table. `Engine.describe()` reports it.
 
-## Not included
+## Playing a stimulus through it
 
-Stimulus classes do not use the shaped filter: `apply_calibration` still equalizes through
-`CalibrationData.filter`. Use `apply_shaped_filter` in a script, or load the exported taps into a
-hardware FIR.
+A stimulus opts in with `OutputFilter = "shaped"` (the **Output Filter** row of its panel, in the
+Level section; `"equalizer"` is the default and is what every stimulus did before):
+
+```matlab
+n = stimgen.Noise('Fs', eng.Fs, 'HighPass', 500, 'LowPass', 32000);
+n.Calibration  = cal;            % a calibration holding a fitted shaped filter
+n.OutputFilter = "shaped";
+```
+
+- **What changes.** The shaped filter takes the equalizer's place. It already contains the speaker
+  correction, so the two are alternatives and are never cascaded.
+- **Level.** The rule is the equalizer's: filter, renormalize, scale to the tone table's voltage.
+  `SoundLevel` is the level of the whole shaped stimulus, so narrowing the band raises the passband
+  to keep the total. The anchor is the same too (the table at `ReferenceFrequency`), with the same
+  caveat: it is exact for a flat spectrum, and a narrow shape whose passband sits where the speaker's
+  sensitivity differs from the reference is off by that difference. Check a level that matters with
+  `stimgen.SpotCheck`.
+- **Where it applies.** Every reader of the calibration's filter honours the choice: the
+  filter-calibrated stimulus classes (`Noise`, `AMnoise`, `AttackModNoise`, `TORC`, `DMR`, `FMtone`,
+  `SoundFile` and `Patch` in their `"Filtered"` mode, `ContinuousNoise`, the `Background*`
+  modulations), a stimulus's noise `Background` (which follows the stimulus's choice, and gets a
+  different `Key`, so two stimuli share a background only when they chose alike), and
+  `stimgen.stream.NoiseGenerator`. The row is offered only where it changes the waveform; a tone or
+  click has none unless it is embedded in a noise background.
+- **No silent fallback.** `"shaped"` with no shaped filter in the calibration is an error at
+  generation (`stimgen:util:noShapedFilter`) and the waveform is dropped, never played flat. A filter
+  fitted at another sample rate is refused the same way the equalizer is.
+- **Saved.** The choice is stored in `.spl` banks and in every presentation log's generation record
+  (`OutputFilter`). A bank written before the property existed loads as `"equalizer"`.
+
+All six readers go through one function, `stimgen.util.output_filter_view(calData, which)`, which
+returns the calibration data with the chosen filter in the equalizer's fields.
+
+`Engine.apply_shaped_filter` remains for filtering a waveform in a script, and Export for loading the
+taps into a hardware FIR.
 
 ## Drawing a fit yourself
 

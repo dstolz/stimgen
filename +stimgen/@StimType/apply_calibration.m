@@ -44,10 +44,27 @@ y = obj.Signal;
 % --- Filter-based calibration: equalize spectrum + apply level gain ---
 % commit_cal_data_ creates the field as [] before any filter is designed, so
 % an empty one means "tone LUT only" exactly as an absent one does.
-if type == "filter" && isfield(C.CalibrationData,'filter') && ~isempty(C.CalibrationData.filter) ...
+%
+% Which filter is the stimulus's own choice (OutputFilter): the equalizer, or
+% the shaped filter fit_shaped_filter stored. output_filter_view hands back
+% the calibration data with the chosen one in the equalizer's place, so the
+% rest of this reads it the same way; asking for a shaped filter the
+% calibration does not hold raises there. The waveform is dropped as well as
+% raising, for the reason given at the rate check below.
+calData = C.CalibrationData;
+if type == "filter" && ~obj.suppressCalFilter_
+    try
+        calData = stimgen.util.output_filter_view(calData, obj.OutputFilter);
+    catch ME
+        obj.Signal = [];
+        rethrow(ME);
+    end
+end
+
+if type == "filter" && isfield(calData,'filter') && ~isempty(calData.filter) ...
         && ~obj.suppressCalFilter_
 
-    Hd = C.CalibrationData.filter;
+    Hd = calData.filter;
 
     % The taps realize their designed response only at the rate they were
     % fitted for, and a mismatch is invisible in the output. Drop the waveform
@@ -56,7 +73,7 @@ if type == "filter" && isfield(C.CalibrationData,'filter') && ~isempty(C.Calibra
     % otherwise be played -- uncalibrated -- by callers that regenerate only
     % when Signal is empty.
     try
-        stimgen.util.assert_filter_rate(C.CalibrationData, double(obj.Fs));
+        stimgen.util.assert_filter_rate(calData, double(obj.Fs));
     catch ME
         obj.Signal = [];
         rethrow(ME);
@@ -64,7 +81,7 @@ if type == "filter" && isfield(C.CalibrationData,'filter') && ~isempty(C.Calibra
 
     % Equalize in place: same length, same onset sample as the ungated signal.
     y = stimgen.util.filter_aligned(Hd, obj.Signal, ...
-        round(C.CalibrationData.filterGrpDelay));
+        round(calData.filterGrpDelay));
 end
 
 % A LUT voltage is the peak of the sine that defined the table's level, so a

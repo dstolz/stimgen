@@ -42,7 +42,15 @@ y     = obj.Signal;
 
 switch obj.CalibrationMode
     case "Filtered"
-        if ~isfield(C.CalibrationData, 'filter') || isempty(C.CalibrationData.filter)
+        % The equalizer, or the shaped filter when the stimulus chose it
+        % (stimgen.util.output_filter_view).
+        try
+            calData = stimgen.util.output_filter_view(C.CalibrationData, obj.OutputFilter);
+        catch ME
+            obj.Signal = [];
+            rethrow(ME);
+        end
+        if ~isfield(calData, 'filter') || isempty(calData.filter)
             error('stimgen:Patch:NoEqualizer', ...
                 ['Calibration mode "Filtered" needs an equalization filter, but the ' ...
                  'loaded calibration has none. Use "Tone" or "None", or load a ' ...
@@ -53,15 +61,15 @@ switch obj.CalibrationMode
         % fitted for. Drop the waveform as well as raising, for the reason
         % given in StimType.apply_calibration.
         try
-            stimgen.util.assert_filter_rate(C.CalibrationData, fs);
+            stimgen.util.assert_filter_rate(calData, fs);
         catch ME
             obj.Signal = [];
             rethrow(ME);
         end
 
         % Equalize in place: same length, same onset sample.
-        y = stimgen.util.filter_aligned(C.CalibrationData.filter, y, ...
-            round(C.CalibrationData.filterGrpDelay));
+        y = stimgen.util.filter_aligned(calData.filter, y, ...
+            round(calData.filterGrpDelay));
 
         % NaN -> the Engine anchors the level to ReferenceFrequency, the
         % right anchor once the spectrum is flat.

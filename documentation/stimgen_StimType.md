@@ -14,7 +14,7 @@ The two `Continuous*` classes also mix in `stimgen.continuous.Playable`, which r
 
 - shared stimulus properties (`SoundLevel`, `Duration`, `Fs`, windowing controls)
 - waveform storage (`Signal`)
-- calibration integration (`ApplyCalibration`, `Calibration`)
+- calibration integration (`ApplyCalibration`, `Calibration`, and `OutputFilter`: the flat equalizer or the fitted shaped filter — see [stimgen_FilterShaper.md](stimgen_FilterShaper.md#playing-a-stimulus-through-it))
 - plotting and preview playback helpers
 - serialization helpers (`toStruct`, `fromStruct`)
 - GUI-generation and property metadata hooks
@@ -136,6 +136,7 @@ samples on hand.
 | `VariantProperties`, `VariantValues` | The vectorized property names, and a struct of the values the active combination took |
 | `CalibrationType`, `Normalization` | The class constants |
 | `ApplyCalibration`, `ApplyWindow` | Whether calibration and the gate were requested |
+| `OutputFilter` | `"equalizer"` or `"shaped"`: which calibration filter the waveform was played through |
 | `SignalRms`, `SignalPeak` | Measured from `Signal` as it stands (`NaN` when empty) |
 
 Only the vectorized properties are reported. A scalar property is the same for every
