@@ -6,5 +6,5 @@ function tf = is_non_vectorizable_property_(~, propName)
 % noise token rather than a parameter to vary (Background,
 % BackgroundLoopDuration, BackgroundSeed).
 
-tf = any(strcmp(string(propName), ["Fs","ApplyCalibration","ApplyWindow", ...
+tf = any(strcmp(string(propName), ["Fs","ApplyCalibration","ApplyWindow","OutputFilter", ...
     "Background","BackgroundLoopDuration","BackgroundSeed"]));

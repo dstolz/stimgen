@@ -14,6 +14,9 @@ end
 messageText = fallbackText + newline + newline + string(ME.message);
 
 switch string(ME.identifier)
+    case "stimgen:util:noShapedFilter"
+        messageText = "This stimulus is set to play through the shaped filter (Output Filter), but the loaded calibration has none." + newline + newline + ...
+            "Fit one in the Filter Shaper (calibration window, Tools menu), save and reload the calibration, or set Output Filter back to Equalizer.";
     case "StimPlayer:InvalidISI"
         messageText = "Enter either one positive ISI value in milliseconds, such as 1000, or a two-value range such as [500 1500].";
     case "stimgen:StimPlayer:SampleRateNotSupported"

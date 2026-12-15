@@ -61,6 +61,7 @@ rec.VariantValues     = vals;
 rec.CalibrationType   = string(obj.CalibrationType);
 rec.Normalization     = string(obj.Normalization);
 rec.ApplyCalibration  = logical(obj.ApplyCalibration);
+rec.OutputFilter      = string(obj.OutputFilter);
 rec.ApplyWindow       = logical(obj.ApplyWindow);
 if isempty(sig)
     rec.SignalRms  = NaN;

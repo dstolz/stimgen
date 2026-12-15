@@ -642,21 +642,30 @@ classdef SoundFile < stimgen.StimType
 
             switch obj.CalibrationMode
                 case "Filtered"
-                    if ~isfield(C.CalibrationData, 'filter') || isempty(C.CalibrationData.filter)
+                    % The equalizer, or the shaped filter when the stimulus
+                    % chose it (stimgen.util.output_filter_view).
+                    try
+                        calData = stimgen.util.output_filter_view( ...
+                            C.CalibrationData, obj.OutputFilter);
+                    catch ME
+                        obj.Signal = [];
+                        rethrow(ME);
+                    end
+                    if ~isfield(calData, 'filter') || isempty(calData.filter)
                         error('stimgen:SoundFile:NoEqualizer', ...
                             ['Calibration Mode is "Filtered" but the loaded calibration ' ...
                              'contains no equalization filter. Run design_filter during ' ...
                              'calibration, or switch to "Direct".']);
                     end
 
-                    Hd = C.CalibrationData.filter;
+                    Hd = calData.filter;
 
                     % The taps realize their designed response only at the rate
                     % they were fitted for, and a mismatch is invisible in the
                     % output. Drop the waveform as well as raising, for the
                     % reason given in StimType.apply_calibration.
                     try
-                        stimgen.util.assert_filter_rate(C.CalibrationData, ...
+                        stimgen.util.assert_filter_rate(calData, ...
                             double(obj.selected_value("Fs")));
                     catch ME
                         obj.Signal = [];
@@ -666,7 +675,7 @@ classdef SoundFile < stimgen.StimType
                     % Equalize in place so the recording keeps its length and
                     % its onset sample.
                     y = stimgen.util.filter_aligned(Hd, y, ...
-                        round(C.CalibrationData.filterGrpDelay));
+                        round(calData.filterGrpDelay));
 
                     % NaN -> Engine anchors the scalar level to ReferenceFrequency,
                     % which is the right anchor once the spectrum is flat.

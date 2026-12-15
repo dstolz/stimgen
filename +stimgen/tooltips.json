@@ -19,6 +19,7 @@
   "StimType": {
     "SoundLevel": "Target level in dB SPL. Vectorizable for one variant per level. Requires loaded calibration.",
     "ApplyCalibration": "Scale to calibrated voltage. Off: normalized only, Sound Level is nominal.",
+    "OutputFilter": "Which calibration filter the stimulus plays through: the flat equalizer, or the shaped filter fitted in the Filter Shaper. Sound Level is the whole stimulus either way. Also sets the filter for a noise background.",
     "Duration": "Total waveform length in ms. Gate is applied inside this duration, not added to it.",
     "WindowDuration": "Onset + offset ramp length in ms (each ramp is half). Ignored when Apply Window is off.",
     "WindowFcn": "Shape of the onset/offset ramp. Blackman and Blackman-Harris splatter less for the same ramp length; Rectangular applies no taper. Ignored when Apply Window is off.",
