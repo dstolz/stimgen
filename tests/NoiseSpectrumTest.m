@@ -341,13 +341,7 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
         function calibratedNoiseKeepsItsColourAndLevel(testCase)
             % A flat table and no equalizer: the drive is the noise as drawn,
             % at the table's rms for the level asked.
-            f = (50 * 2 .^ (0:0.25:8.5)).';
-            t = struct('frequency', f, 'measurement', ones(size(f)), ...
-                'spl_db', 70 * ones(size(f)), 'voltage', 0.1 * ones(size(f)), 'normative_db', 70);
-            cal = stimgen.StimCalibration.loadobj(struct('version', 5, ...
-                'CalibrationData', struct('tone', t, 'filter', [], 'filterGrpDelay', 0), ...
-                'NormativeValue', 70, 'MicSensitivity', 0.05, 'ReferenceFrequency', 1000, ...
-                'ExcitationVoltage', 1));
+            cal = flat_calibration_();
             n = noise_(testCase, 4, 'Spectrum', "brown", 'SoundLevel', 64);
             n.hold_updates(true);
             n.Calibration = cal;
@@ -363,13 +357,30 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
         function streamRefusesAnythingButWhiteGaussian(testCase)
             for args = {{'Spectrum', "pink"}, {'Spectrum', "ltass"}, {'Distribution', "uniform"}, ...
                         {'IRNIterations', 2}}
+                % A calibrated noise, as a stream requires: what is left to
+                % refuse is the kind of noise.
                 n = noise_(testCase, 1, 'Duration', 0.1, args{1}{:});
+                n.hold_updates(true);
+                n.Calibration = flat_calibration_();
+                n.ApplyCalibration = true;
+                n.hold_updates(false);
+                n.update_signal();
                 % Opened as a stream is opened (limits supplied, no preflight):
                 % the refusal is about the noise, not about a missing option.
                 testCase.verifyError(@() n.open_block_generator( ...
                     'Limits', stimgen.stream.OutputLimits(10, 6), 'PreflightSeconds', 0, ...
                     'SpeedCheck', false), 'stimgen:stream:NotStreamable');
             end
+            % The same noise left white and Gaussian opens.
+            n = noise_(testCase, 1, 'Duration', 0.1);
+            n.hold_updates(true);
+            n.Calibration = flat_calibration_();
+            n.ApplyCalibration = true;
+            n.hold_updates(false);
+            n.update_signal();
+            gen = n.open_block_generator('Limits', stimgen.stream.OutputLimits(10, 6), ...
+                'PreflightSeconds', 0, 'SpeedCheck', false);
+            testCase.verifyClass(gen, 'stimgen.stream.NoiseGenerator');
         end
     end
 end
@@ -389,6 +400,18 @@ end
 n.RandomStream = RandStream('mt19937ar', 'Seed', seed);
 n.hold_updates(false);
 n.update_signal();
+end
+
+
+function cal = flat_calibration_()
+% A flat tone table (0.1 V gives 70 dB SPL at every frequency), no equalizer.
+f = (50 * 2 .^ (0:0.25:8.5)).';
+t = struct('frequency', f, 'measurement', ones(size(f)), ...
+    'spl_db', 70 * ones(size(f)), 'voltage', 0.1 * ones(size(f)), 'normative_db', 70);
+cal = stimgen.StimCalibration.loadobj(struct('version', 5, ...
+    'CalibrationData', struct('tone', t, 'filter', [], 'filterGrpDelay', 0), ...
+    'NormativeValue', 70, 'MicSensitivity', 0.05, 'ReferenceFrequency', 1000, ...
+    'ExcitationVoltage', 1));
 end
 
 
