@@ -377,7 +377,10 @@ classdef ShapedFilterTest < matlab.unittest.TestCase
             testCase.verifyEqual(rig.PlayCount, 2);
             testCase.verifyTrue(all(isfinite(r.fit.achieved_db)));
 
-            % The request does not outlive its run: the next fit runs on.
+            % The request does not outlive its run: the next fit runs on. (The
+            % count is reset so the rig tilts after this run's speaker
+            % measurement, as it did for the two above.)
+            rig.PlayCount = 0;
             eng.finish_early();
             r = eng.fit_shaped_filter(target, opts{:}, 'MaxIterations', 2);
             testCase.verifyEqual(r.fit.stopReason, "maxIterations");
