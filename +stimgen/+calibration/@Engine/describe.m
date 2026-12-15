@@ -102,6 +102,9 @@ if obj.IsCalibrated
         'duration', "us", @(v) sprintf('%.10g', v * 1e6))];
 
     lines = [lines; filter_lines_(calData)];
+    if isfield_(calData, 'shapedFilter')
+        lines = [lines; stimgen.calibration.Engine.shaped_filter_report(calData.shapedFilter); ""];
+    end
     lines = [lines; background_lines_(calData)];
 else
     lines(end+1,1) = "";

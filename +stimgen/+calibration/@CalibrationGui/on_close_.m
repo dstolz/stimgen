@@ -35,5 +35,8 @@ for dlg = {obj.HardwareDialog_, obj.DelayDialog_, obj.ExcitationDialog_}
         dlg{1}.close();
     end
 end
+if ~isempty(obj.FilterShaper_) && isvalid(obj.FilterShaper_)
+    delete(obj.FilterShaper_);
+end
 delete(fig);
 end

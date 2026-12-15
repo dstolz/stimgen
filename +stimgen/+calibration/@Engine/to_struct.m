@@ -6,7 +6,7 @@ function s = to_struct(obj)
 % the two cannot drift apart; restore() reads it back.
 %
 % Returns:
-%   s - struct of engine properties, schema version 4 (Engine.SchemaVersion)
+%   s - struct of engine properties, schema version 5 (Engine.SchemaVersion)
 
 % 2: levels are referenced to 20 uPa alone. Version 1 files added the
 % calibrator's ReferenceLevel on top of that, counting it twice, so their
@@ -24,6 +24,10 @@ function s = to_struct(obj)
 % manifest beside the file, and a file cannot hold its own hash. An older
 % reader ignores the three fields; restore() gives them defaults for a file
 % that lacks them.
+% 5: CalibrationData may carry shapedFilter, the record of a
+% fit_shaped_filter run (an FIR fitted to a low-pass, high-pass or band-pass
+% target, with the target and the limits it ran under). Additive: restore()
+% needs no migration, and a file without the field simply has no such filter.
 s.version             = stimgen.calibration.Engine.SchemaVersion;
 s.CalibrationData     = obj.CalibrationData;
 s.MicSensitivity      = obj.MicSensitivity;

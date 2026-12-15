@@ -27,9 +27,9 @@ classdef EsgcSchemaTest < matlab.unittest.TestCase
     end
 
     methods (Test)
-        function schemaConstantIsFour(testCase)
-            testCase.verifyEqual(stimgen.calibration.Engine.SchemaVersion, 4);
-            testCase.verifyEqual(stimgen.calibration.Engine().to_struct().version, 4);
+        function schemaConstantIsFive(testCase)
+            testCase.verifyEqual(stimgen.calibration.Engine.SchemaVersion, 5);
+            testCase.verifyEqual(stimgen.calibration.Engine().to_struct().version, 5);
         end
 
         function version3LoadsWithDefaults(testCase)
@@ -55,7 +55,7 @@ classdef EsgcSchemaTest < matlab.unittest.TestCase
             testCase.verifyTrue(testCase.logged_('old level scale'));
         end
 
-        function version4RoundTrip(testCase)
+        function currentVersionRoundTrip(testCase)
             tmp = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             rig = SimRigAdapter('CalibratorOn', true);
             eng = stimgen.calibration.Engine(rig);
@@ -67,12 +67,12 @@ classdef EsgcSchemaTest < matlab.unittest.TestCase
             testCase.verifyTrue(ismember(eng.MeasuredWith.source, ["git", "stamp", "unknown"]));
             ffn = eng.save(fullfile(tmp.Folder, 'a.esgc'));
             s = load(ffn, '-mat');
-            testCase.verifyEqual(s.version, 4);
+            testCase.verifyEqual(s.version, 5);
             loaded = stimgen.calibration.Engine.load(ffn);
             testCase.verifyEqual(loaded.MeasurementSampleRate, rig.sample_rate());
             testCase.verifyEqual(loaded.MicSensitivitySource, "calibrator");
             testCase.verifyEqual(loaded.MeasuredWith, eng.MeasuredWith);
-            testCase.verifyEqual(loaded.LoadedSchemaVersion, 4);
+            testCase.verifyEqual(loaded.LoadedSchemaVersion, 5);
             testCase.verifyFalse(testCase.logged_('newer stimgen'));
 
             % StimCalibration proxies, read-only.
@@ -93,9 +93,9 @@ classdef EsgcSchemaTest < matlab.unittest.TestCase
         end
 
         function newerVersionLoadsWithWarning(testCase)
-            eng = testCase.loadLiteral_(5, 94, struct('SomethingNew', 1));
+            eng = testCase.loadLiteral_(6, 94, struct('SomethingNew', 1));
             testCase.verifyTrue(testCase.logged_('newer stimgen'));
-            testCase.verifyEqual(eng.LoadedSchemaVersion, 5);
+            testCase.verifyEqual(eng.LoadedSchemaVersion, 6);
             testCase.verifyEqual(eng.MicSensitivity, 0.05);
         end
 

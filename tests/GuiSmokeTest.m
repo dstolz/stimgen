@@ -395,6 +395,59 @@ classdef GuiSmokeTest < matlab.unittest.TestCase
             testCase.verifyFalse(isvalid(g));
         end
 
+        function filterShaperWindow(testCase)
+            % The Filter Shaper on the simulated rig: opened from the
+            % calibration window's Tools menu, each shape drawn, one short fit
+            % run from its button under the calibration window's busy state.
+            if ~testCase.GuiOk
+                fprintf('GUISMOKE skipped filterShaperWindow\n');
+                return
+            end
+            rig = SimRigAdapter();
+            eng = stimgen.calibration.Engine(rig);
+            g = stimgen.calibration.CalibrationGui(eng);
+            testCase.addTeardown(@() delete_if_valid_(g));
+            g.show();
+
+            before = findall(groot, 'Type', 'figure');
+            invoke_menu_(testCase, 'Filter Shaper...');
+            opened = setdiff(findall(groot, 'Type', 'figure'), before);
+            testCase.assertNumElements(opened, 1);
+            testCase.verifyEqual(string(opened.Name), "Filter Shaper");
+            % Asking again raises the same window.
+            invoke_menu_(testCase, 'Filter Shaper...');
+            testCase.verifyNumElements(setdiff(findall(groot, 'Type', 'figure'), before), 1);
+
+            % A standalone one on the same engine, to drive directly.
+            fs = stimgen.calibration.FilterShaper(eng);
+            testCase.addTeardown(@() delete_if_valid_(fs));
+            fs.set_target(stimgen.calibration.TargetShape.highpass(2000, 12));
+            fs.set_target(stimgen.calibration.TargetShape.bandpass([2000 8000], 12));
+            fs.set_target(stimgen.calibration.TargetShape.lowpass(4000, 24));
+            o = fs.FitOptions;
+            o.FrequencyRange = [500 16000];
+            o.Duration = 0.5;  o.TailDuration = 0.2;  o.RepeatCount = 1;
+            o.NumPoints = 60;  o.MaxIterations = 2;
+            fs.FitOptions = o;
+            fs.measure();
+            r = fs.fit();
+            testCase.verifyNotEmpty(r.filter);
+            testCase.verifyFalse(fs.IsRunning);
+            fs.describe();
+            delete(fs);
+
+            % The one the menu opened fits through the calibration window.
+            hosted = findall(opened, 'Type', 'uibutton', 'Text', 'Measure Speaker');
+            testCase.assertNotEmpty(hosted);
+            feval(hosted(1).ButtonPushedFcn, hosted(1), []);
+            report = findall(opened, 'Type', 'uitextarea');
+            testCase.assertNotEmpty(report);
+            testCase.verifySubstring(strjoin(string(report(1).Value(:)).', newline), 'Unfiltered');
+
+            delete(g);
+            testCase.verifyEmpty(findall(groot, 'Type', 'figure', 'Name', 'Filter Shaper'));
+        end
+
         function calibrationGuiLive(testCase)
             % The measurement buttons on a live engine with the simulated rig,
             % each parameter window answered by a timer the way an operator

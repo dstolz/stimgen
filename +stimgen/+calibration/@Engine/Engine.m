@@ -50,6 +50,12 @@ classdef Engine < handle
     %                      tone LUT reproduces the levels it promises
     %   clickTest        - struct recording a test_clicks verification run,
     %                      the same evidence for the click LUT
+    %   shapedFilter     - struct recording a fit_shaped_filter run: an FIR
+    %                      fitted in a closed loop so the measured response
+    %                      follows a low-pass, high-pass or band-pass target,
+    %                      with the target, the limits it ran under and how
+    %                      well it matched. Separate from filter, which it
+    %                      never modifies
     %   background       - struct recording a measure_background capture: the
     %                      noise floor, in band levels and tonal components,
     %                      that the rest of the tables were measured over
@@ -91,7 +97,7 @@ classdef Engine < handle
         % Schema version to_struct writes into a .esgc (see to_struct for what
         % each version changed). Tests and the calibration batch layer read it
         % here rather than hard-coding the number.
-        SchemaVersion = 4
+        SchemaVersion = 5
 
         % 0 dB SPL, in pascals. The reference every level in this package is
         % measured against, and the only constant in the conversion from
@@ -308,6 +314,7 @@ classdef Engine < handle
 
     properties (Access = private)
         CancelRequested_ (1,1) logical = false   % set by cancel(); consumed by throw_if_cancelled_
+        FinishRequested_ (1,1) logical = false   % set by finish_early(); read and cleared by fit_shaped_filter
         CancelScopeDepth_ (1,1) double = 0      % >0 inside run_cancellable/refine_lut_; nested reset_cancel_ calls are then no-ops
         RunTic_                     % tic id of the run in progress; [] outside one
         LiveHookFailed_ (1,1) logical = false  % latched by emit_live_ so a broken listener logs once, not per measurement
@@ -358,6 +365,8 @@ classdef Engine < handle
         calibrate_swept_sine(obj, duration, freqs, repeatCount, tailDuration) % Run swept-sine calibration.
         design_filter(obj, source, options) % Design equalization filter from a frequency LUT.
         results = test_filter(obj, options) % Verify the designed filter flattens the measured response.
+        results = fit_shaped_filter(obj, target, options) % Iteratively fit an FIR so the measured response matches a target shape.
+        y = apply_shaped_filter(obj, x, fs) % Run a waveform through the fitted shaped filter.
         results = test_tones(obj, freqs, levels, options) % Verify the tone LUT reproduces requested levels at discrete tones.
         results = test_clicks(obj, durs, levels, options) % Verify the click LUT reproduces requested levels at discrete clicks.
         results = refine_tones(obj, options) % Iteratively test and correct the tone LUT until levels land within tolerance.
@@ -369,6 +378,7 @@ classdef Engine < handle
         restore(obj, s, options) % Restore engine state from a serialized struct.
         s = to_struct(obj) % Persistent engine state as a struct (.esgc contents).
         cancel(obj) % Request cancellation of an in-progress calibration run.
+        finish_early(obj) % Ask a shaped-filter fit to stop now and keep its best iteration.
         varargout = run_cancellable(obj, fcn) % Run fcn() as one cancellable operation, however many runs it makes.
         reset_calibration(obj) % Discard acquired calibration data; keeps adapter and parameters.
 
@@ -733,6 +743,7 @@ classdef Engine < handle
         y = trim_response_(obj, y) % Trim trailing response buffer padding.
         y = ac_couple_response_(obj, y) % Zero-phase high-pass when AcCoupleResponse is set.
         cd = commit_cal_data_(obj) % Build calibration output struct.
+        [filt, gd, nPoints] = arbmag_fir_(obj, freqHz, amplitude, order, fs, method) % Arbitrary-magnitude linear-phase FIR from a frequency grid.
         stamp_measurement_(obj) % Record the sample rate and stimgen version of the measurement just committed.
         results = refine_lut_(obj, which, options) % Measure-correct-remeasure loop behind refine_tones/refine_clicks.
         reset_cancel_(obj) % Clear any pending cancellation request before starting a new run.
@@ -805,6 +816,7 @@ classdef Engine < handle
         s = background_report(r) % Full text of a measure_background result.
         s = conduction_delay_summary(d) % One-line summary of a measure_conduction_delay result.
         s = conduction_delay_report(d, maxDelayMs) % Full text of a measure_conduction_delay result.
+        s = shaped_filter_report(r) % Full text of a fit_shaped_filter result.
 
         function spl = volts_to_spl(vrms, micSensitivity)
             % spl = stimgen.calibration.Engine.volts_to_spl(vrms, micSensitivity)

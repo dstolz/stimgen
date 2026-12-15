@@ -96,6 +96,23 @@ per-measurement warning storm. The engine keeps no registry of monitors; a host 
 last record drawn outside a run calls `LiveMonitor.show_engine_state`. Progress (`Engine.RunProgress`,
 observable) is published per measurement regardless of `ShowLivePlots`.
 
+**Shaped filter** — `Engine.fit_shaped_filter(target, ...)` is an optional, iterative equalizer
+toward a `stimgen.calibration.TargetShape` (low-pass, high-pass or band-pass; nothing else). It
+measures the speaker with a chirp, designs an FIR, measures speaker+filter, and feeds the error
+back until it is within tolerance; the result is `CalibrationData.shapedFilter` (`.esgc` schema 5),
+a record of its own that never touches `CalibrationData.filter`, and no `StimType` reads it
+(`Engine.apply_shaped_filter` is the consumer). `stimgen.calibration.FilterShaper` (in
+`+calibration/@FilterShaper/`) is its window, opened from CalibrationGui's Tools menu with
+`with_busy_state_` as its `RunGuard`, so one busy state and one Stop cover both windows. The fit
+is shape-only (no LUT, no mic sensitivity) and atomic. It has two ways out that must stay
+distinct: `Engine.cancel()` aborts and stores nothing; `Engine.finish_early()` (the window's Stop)
+ends the loop after the measurement in progress and stores the best iteration so far. Its protection rules are in the method
+help and must stay true: nothing is played above `MaxDriveVoltage` (checked in `capture_` before
+every play), the filter is peak-referenced so it only attenuates, and `clamp_` is the one place
+the boost/cut/no-boost limits are applied. The FIR itself comes from `Engine.arbmag_fir_`, which
+`design_filter` also uses — do not write a second `designfilt('arbmagfir', ...)` call. See
+`documentation/stimgen_FilterShaper.md`.
+
 **Spot check** — `stimgen.SpotCheck` (in `@SpotCheck/`) spans all three: it plays a stimulus
 through `Engine.play_and_capture`, wraps the microphone record in a `stimgen.CapturedSignal`
 (a `StimType` that carries samples instead of synthesizing them), and hands it to
@@ -154,7 +171,7 @@ preview still works. New hardware support means a new `HwAdapter` subclass, neve
 ## Conventions that will bite you
 
 **Class-folder layout.** `@StimType/`, `@StimPlayer/`, `@StimCalibration/`, `@Engine/`, `@Patch/`,
-`@PatchEditor/` and `+calibration/@CalibrationGui/` each hold one method per file, declared as signature-only lines in
+`@PatchEditor/`, `+calibration/@CalibrationGui/` and `+calibration/@FilterShaper/` each hold one method per file, declared as signature-only lines in
 the classdef (only constructors, destructors and property get/set methods stay inline). When adding
 a method you must add both the file and its declaration. A trailing underscore
 (`select_variant_index_`, `commit_cal_data_`) marks a private/protected helper; in `StimPlayer` and
@@ -273,7 +290,8 @@ an inherited entry just by declaring the same key — that is how `ClickTrain.Du
 base-class text without editing `@StimType/propMeta.m`. GUI code with no stimulus object passes a
 section name instead (`stimgen.util.tooltip('StimPlayer','RunBtn')`); `@StimPlayer/create.m`,
 `@StimInspector/build_ui_.m` and `+calibration/@CalibrationGui/` all do
-this for their own controls and toolbars, as does `@SpotCheck/build_ui_.m`. An unknown key returns `''` and logs a warning rather
+this for their own controls and toolbars, as do `@SpotCheck/build_ui_.m` and
+`+calibration/@FilterShaper/build_ui_.m`. An unknown key returns `''` and logs a warning rather
 than erroring, so a missing tooltip never blocks a GUI. The file is cached and re-read on change,
 so edits take effect without `clear functions`.
 
