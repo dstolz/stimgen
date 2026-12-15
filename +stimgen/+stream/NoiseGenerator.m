@@ -61,6 +61,17 @@ classdef NoiseGenerator < stimgen.stream.BlockGenerator
                 error('stimgen:stream:NotStreamable', ...
                     'NoiseGenerator streams a stimgen.Noise, not a %s.', class(stim));
             end
+            if ~stim.has_default_spectrum()
+                % The stream's cascade is the band filter and the equalizer.
+                % A coloured, uniform or rippled noise streamed through it
+                % would come out white and Gaussian, which is not what was
+                % asked for.
+                error('stimgen:stream:NotStreamable', ...
+                    ['NoiseGenerator streams white Gaussian noise only. This noise has ' ...
+                     'Spectrum = "%s", Distribution = "%s" and %d IRN iteration(s); set ' ...
+                     'them back to white, gaussian and 0 to stream it.'], ...
+                    stim.Spectrum, stim.Distribution, max(stim.IRNIterations));
+            end
             o   = obj.opts_;
             fs  = obj.Fs;
             B   = obj.BlockLength;

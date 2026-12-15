@@ -21,6 +21,34 @@ classdef Noise < stimgen.StimType
     % edge), so the filter runs through fftfilt, and enough extra noise is
     % generated to discard the filter's start-up: every sample kept has a
     % full filter history, so the record does not fade in.
+    %
+    % WHAT KIND OF NOISE. By default the noise is white and Gaussian inside
+    % its band, exactly as it always was. Three independent settings change
+    % that, all applied to the noise before the band-pass:
+    %
+    %   Spectrum      "white" (flat), "pink" (-3 dB/octave), "brown"
+    %                 (-6 dB/octave), "blue" (+3), "violet" (+6), or
+    %                 "custom", which uses SpectralSlope in dB/octave. The
+    %                 slope is of the power spectral density and holds
+    %                 between HighPass and LowPass.
+    %   Distribution  "gaussian" or "uniform": the amplitude distribution of
+    %                 the samples drawn. Filtering pulls any distribution
+    %                 back toward Gaussian, so this shows only for a wide
+    %                 band and a white spectrum.
+    %   IRN           iterated rippled noise, when IRNIterations > 0: the
+    %                 noise is delayed by IRNDelay, scaled by IRNGain and
+    %                 added back to itself, IRNIterations times (the
+    %                 "add-same" network, transfer function
+    %                 (1 + g*z^-d)^n). It has a pitch at 1/IRNDelay for a
+    %                 positive gain and 1/(2*IRNDelay) for a negative one,
+    %                 stronger with more iterations. The delay need not be a
+    %                 whole number of samples.
+    %
+    % These shape the noise BEFORE calibration. With an equalizer (or shaped
+    % filter) in the calibration, the spectrum stated here is therefore the
+    % spectrum at the microphone; without one it is the drive spectrum, and
+    % the speaker's own response is added to it. SoundLevel is the level of
+    % the whole stimulus, as for every noise.
 
     properties (SetObservable,AbortSet)
         HighPass  (1,:) double {mustBeNonnegative,mustBeFinite} = 500; % Hz
@@ -40,6 +68,22 @@ classdef Noise < stimgen.StimType
         % stimulus that names an order regenerates the filter it was made
         % with. Order + 1 taps either way.
         FilterOrder (1,1) double {mustBeNonnegative,mustBeInteger,mustBeFinite} = 0;
+
+        % Spectral colour inside the band; see the class help.
+        Spectrum (1,1) string {mustBeMember(Spectrum, ...
+            ["white","pink","brown","blue","violet","custom"])} = "white"
+
+        % Slope of the power spectral density in dB/octave, used when
+        % Spectrum is "custom" (negative falls with frequency).
+        SpectralSlope (1,:) double {mustBeFinite} = 0
+
+        % Amplitude distribution of the samples drawn, before any filtering.
+        Distribution (1,1) string {mustBeMember(Distribution, ["gaussian","uniform"])} = "gaussian"
+
+        % Iterated rippled noise: 0 iterations is off.
+        IRNIterations (1,:) double {mustBeNonnegative,mustBeInteger,mustBeFinite} = 0
+        IRNDelay      (1,:) double {mustBePositive,mustBeFinite} = 0.004   % seconds
+        IRNGain       (1,:) double {mustBeInRange(IRNGain, -1, 1)} = 1
     end
 
     % The filter the last waveform was made with. Written by update_signal;
@@ -71,6 +115,15 @@ classdef Noise < stimgen.StimType
 
     properties (Constant, Hidden)
         MaxFilterOrder = 2^20   % refuse a design that would not fit a sane FFT
+
+        % The settings that say what kind of noise this is. One list, so the
+        % classes built on Noise serialize and vary the same ones.
+        SpectrumProperties = ["Spectrum","SpectralSlope","Distribution", ...
+                              "IRNIterations","IRNDelay","IRNGain"]
+
+        % Slope in dB/octave of each named colour's power spectral density.
+        ColourNames  = ["white","pink","brown","blue","violet"]
+        ColourSlopes = [0, -1, -2, 1, 2] * 10 * log10(2)
     end
 
     methods
@@ -80,7 +133,8 @@ classdef Noise < stimgen.StimType
             obj = obj@stimgen.StimType( ...
                 'DisplayName', 'Noise', ...
                 'UserProperties', ["SoundLevel","Duration","WindowDuration","ApplyWindow", ...
-                                   "HighPass","LowPass","TransitionWidth","StopbandAttenuation","FilterOrder"], ...
+                                   "HighPass","LowPass","TransitionWidth","StopbandAttenuation","FilterOrder", ...
+                                   stimgen.Noise.SpectrumProperties], ...
                 varargin{:});
         end
 
@@ -98,14 +152,20 @@ classdef Noise < stimgen.StimType
             nb = numel(b);
 
             % nb - 1 extra samples are the filter's start-up; dropping them
-            % leaves n samples that all saw a full filter history.
-            if isempty(obj.RandomStream)
-                x = randn(n + nb - 1, 1);
-            else
-                x = randn(obj.RandomStream, n + nb - 1, 1);
+            % leaves n samples that all saw a full filter history. An IRN
+            % network has a start-up of its own -- its longest path,
+            % iterations x delay -- which is generated and dropped the same
+            % way. With the default white Gaussian noise nothing below
+            % differs from what this class always did, draw for draw.
+            fs    = double(obj.selected_value("Fs"));
+            shape = obj.spectral_shape_(true);
+            pad   = ceil(shape.IRNIterations * shape.IRNDelay * fs);
+            x = obj.draw_(n + nb - 1 + pad, shape.Distribution);
+            if shape.Slope ~= 0 || shape.IRNIterations > 0
+                x = stimgen.Noise.shape_noise(x, fs, shape, [highPass lowPass]);
             end
             y = fftfilt(b, x);
-            obj.Signal = y(nb:end).';
+            obj.Signal = y(nb + pad:end).';
 
             obj.apply_normalization;
 
@@ -125,6 +185,35 @@ classdef Noise < stimgen.StimType
                 double(obj.active_value_("LowPass")), double(obj.Fs));
         end
 
+        function tf = has_default_spectrum(obj)
+            % tf = has_default_spectrum(obj)
+            % True when the active combination is the white Gaussian noise
+            % this class made before it had a Spectrum, a Distribution or
+            % IRN: the only kind stimgen.stream.NoiseGenerator streams.
+            s  = obj.spectral_shape_(false);
+            tf = s.Slope == 0 && s.IRNIterations == 0 && s.Distribution == "gaussian";
+        end
+
+        function rec = generation_record(obj)
+            % rec = generation_record(obj)
+            % The base record plus rec.Noise: the band and the kind of noise
+            % the waveform in Signal was drawn as (the active combination's,
+            % read without advancing the variant selection). Spectrum and
+            % Distribution are not variant axes, so the base record alone
+            % would not say whether a segment was white or pink.
+            rec = generation_record@stimgen.StimType(obj);
+            s = obj.spectral_shape_(false);
+            rec.Noise = struct( ...
+                'HighPass',         double(obj.active_value_("HighPass")), ...
+                'LowPass',          double(obj.active_value_("LowPass")), ...
+                'Spectrum',         string(obj.Spectrum), ...
+                'SlopeDbPerOctave', s.Slope, ...
+                'Distribution',     s.Distribution, ...
+                'IRNIterations',    s.IRNIterations, ...
+                'IRNDelay',         s.IRNDelay, ...
+                'IRNGain',          s.IRNGain);
+        end
+
         function gen = open_block_generator(obj, varargin)
             % gen = open_block_generator(obj, Name = Value, ...)
             % A stimgen.stream.NoiseGenerator: this noise as one continuing
@@ -140,7 +229,94 @@ classdef Noise < stimgen.StimType
 
     end
 
+    methods (Static, Hidden)
+
+        function G = spectral_gain(f, shape, band)
+            % G = stimgen.Noise.spectral_gain(f, shape, band)
+            % Complex gain of the noise's colour and IRN network at
+            % frequencies f (Hz). The one definition of both, read by Noise
+            % (on an FFT grid) and ContinuousNoise (on its loop's bins).
+            %
+            % The colour is a power-law slope of shape.Slope dB/octave,
+            % referenced to the band's geometric centre and held at its edge
+            % values outside band = [lo hi]: outside the band there is only
+            % stopband, and a slope continued down to the first FFT bin
+            % would put tens of dB there for the band-pass to fight.
+            %
+            % The IRN network is (1 + g*exp(-j*2*pi*f*d))^n, the add-same
+            % delay-and-add repeated n times. As a phase ramp the delay is
+            % exact for any d, not only whole samples.
+            fc = min(max(double(f), band(1)), band(2));
+            G  = (fc ./ sqrt(band(1) * band(2))) .^ (shape.Slope / (20 * log10(2)));
+            if shape.IRNIterations > 0
+                G = G .* (1 + shape.IRNGain .* exp(-1i * 2 * pi * double(f) * shape.IRNDelay)) ...
+                    .^ shape.IRNIterations;
+            end
+        end
+
+        function y = shape_noise(x, fs, shape, band)
+            % y = stimgen.Noise.shape_noise(x, fs, shape, band)
+            % Apply spectral_gain to a record through its FFT.
+            %
+            % The transform makes the filtering circular. For the IRN
+            % network, which is causal and iterations x delay long, only
+            % that many samples at the start hear the end of the record;
+            % update_signal generates that many extra and drops them. The
+            % colour is a zero-phase gain, so it only redistributes noise
+            % that was already stationary.
+            x = double(x(:));
+            N = numel(x);
+            k = floor(N / 2);
+            X = fft(x);
+            f = (0:k).' * (fs / N);
+            X(1:k + 1) = X(1:k + 1) .* stimgen.Noise.spectral_gain(f, shape, band);
+            y = ifft(X, 'symmetric');
+        end
+    end
+
     methods (Access = protected)
+
+        function s = spectral_shape_(obj, selecting)
+            % s = spectral_shape_(obj, selecting)
+            % The kind of noise as numbers: Slope (dB/octave), Distribution,
+            % IRNIterations, IRNDelay (s), IRNGain. selecting = true reads
+            % the combination being generated (inside update_signal);
+            % false reads the active one without advancing the selection.
+            if selecting
+                val = @(name) double(obj.selected_value(name));
+            else
+                val = @(name) double(obj.active_value_(name));
+            end
+            if obj.Spectrum == "custom"
+                slope = val("SpectralSlope");
+            else
+                slope = stimgen.Noise.ColourSlopes(stimgen.Noise.ColourNames == obj.Spectrum);
+            end
+            s = struct('Slope', slope, 'Distribution', string(obj.Distribution), ...
+                'IRNIterations', val("IRNIterations"), 'IRNDelay', val("IRNDelay"), ...
+                'IRNGain', val("IRNGain"));
+            if s.IRNIterations == 0 || s.IRNGain == 0
+                s.IRNIterations = 0;     % no network: the delay and gain are moot
+            end
+        end
+
+        function x = draw_(obj, n, distribution)
+            % x = draw_(obj, n, distribution)
+            % n unit-variance samples from RandomStream, or the global
+            % stream when there is none.
+            if distribution == "uniform"
+                if isempty(obj.RandomStream)
+                    u = rand(n, 1);
+                else
+                    u = rand(obj.RandomStream, n, 1);
+                end
+                x = (u - 0.5) .* sqrt(12);
+            elseif isempty(obj.RandomStream)
+                x = randn(n, 1);
+            else
+                x = randn(obj.RandomStream, n, 1);
+            end
+        end
 
         function b = design_band_filter_(obj, highPass, lowPass, fs)
             % b = design_band_filter_(obj, highPass, lowPass, fs)
@@ -216,6 +392,34 @@ classdef Noise < stimgen.StimType
             m.FilterOrder = struct('label', 'Filter Order (0 = auto)', 'format', '%d', ...
                 'limits', [0 2^20], ...
                 'tooltip', stimgen.util.tooltip(obj, 'FilterOrder'));
+
+            % The kind of noise. Rows that only apply to one choice appear
+            % with it: the slope with "custom", the IRN delay and gain once
+            % there is an iteration.
+            m.Spectrum = struct('label', 'Spectrum', 'widget', 'dropdown', ...
+                'items', {{'White (flat)', 'Pink (-3 dB/oct)', 'Brown (-6 dB/oct)', ...
+                           'Blue (+3 dB/oct)', 'Violet (+6 dB/oct)', 'Custom slope'}}, ...
+                'itemsData', {{'white', 'pink', 'brown', 'blue', 'violet', 'custom'}}, ...
+                'tooltip', stimgen.util.tooltip(obj, 'Spectrum'));
+            if obj.Spectrum == "custom"
+                m.SpectralSlope = struct('label', 'Spectral Slope (dB/octave)', 'format', '%g', ...
+                    'limits', [-24 24], ...
+                    'tooltip', stimgen.util.tooltip(obj, 'SpectralSlope'));
+            end
+            m.Distribution = struct('label', 'Amplitude Distribution', 'widget', 'dropdown', ...
+                'items', {{'Gaussian', 'Uniform'}}, 'itemsData', {{'gaussian', 'uniform'}}, ...
+                'tooltip', stimgen.util.tooltip(obj, 'Distribution'));
+            m.IRNIterations = struct('label', 'IRN Iterations (0 = off)', 'format', '%d', ...
+                'limits', [0 64], ...
+                'tooltip', stimgen.util.tooltip(obj, 'IRNIterations'));
+            if any(obj.IRNIterations > 0)
+                m.IRNDelay = struct('label', 'IRN Delay (ms)', 'format', '%.3f ms', ...
+                    'limits', [0.01 1000], 'scale', 1000, ...
+                    'tooltip', stimgen.util.tooltip(obj, 'IRNDelay'));
+                m.IRNGain = struct('label', 'IRN Gain (-1 to 1)', 'format', '%g', ...
+                    'limits', [-1 1], ...
+                    'tooltip', stimgen.util.tooltip(obj, 'IRNGain'));
+            end
             m = stimgen.StimType.merge_prop_meta(m, propMeta@stimgen.StimType(obj));
         end
     end
