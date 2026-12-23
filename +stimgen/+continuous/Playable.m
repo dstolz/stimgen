@@ -208,6 +208,12 @@ classdef Playable < handle
             obj.stream_.RampDuration = obj.RampDuration;
             obj.push_carrier_(obj.stream_);
             obj.push_envelope_(obj.stream_);
+            % A change of sample rate restarts the stream, and it stays
+            % stopped if the device will not open at the new rate
+            % (Stream.set_carrier). The panel's button must then say so.
+            if ~obj.IsRunning
+                obj.refresh_gui_widget('StreamControl');   % Stop -> Start
+            end
         end
 
         % -----------------------------------------------------------------

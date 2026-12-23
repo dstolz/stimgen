@@ -120,6 +120,18 @@ classdef Stream < handle
             end
 
             rateChanged = fs ~= obj.SampleRate;
+
+            % An open device keeps the rate it was opened at. A carrier
+            % generated at another rate and fed to it plays at the wrong
+            % pitch and length (1 kHz as 500 Hz, from 48 to 96 kHz) while
+            % every property still reports what was asked for. So a rate
+            % change on a running stream is a stop and a start: fade out at
+            % the rate the device is open at, install the carrier, open at
+            % the new rate and fade in.
+            restart = rateChanged && obj.IsRunning;
+            if restart
+                obj.stop();
+            end
             obj.SampleRate = fs;
 
             if ~obj.IsRunning || isempty(obj.carrier_) || rateChanged
@@ -127,6 +139,22 @@ classdef Stream < handle
                 obj.carrierPtr_ = 1;
                 obj.xfadeRemain_ = 0;
                 obj.xfadePrev_   = [];
+                if restart
+                    % A rate the device will not open leaves the stream
+                    % stopped, with the reason logged: silence, where there
+                    % was about to be the wrong sound. Not rethrown -- the
+                    % carrier itself is installed and valid, and this is
+                    % reached from the end of a stimulus's update_signal,
+                    % whose generation did not fail.
+                    try
+                        obj.start();
+                    catch ME
+                        obj.halt_();
+                        stimgen.util.vprintf(0, 1, ...
+                            ['continuous.Stream: stopped. The carrier is now at %.10g Hz and ' ...
+                             'the audio device did not open at that rate: %s'], fs, ME.message);
+                    end
+                end
                 return
             end
 
