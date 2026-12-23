@@ -115,6 +115,8 @@ Vectorized user properties (for example a `Tone` with `Frequency = [1000 2000 40
 - `VariantSelectorConfig`
 - `VariantReselectOnUpdate`
 
+`VariantReselectOnUpdate` does not decide whether `update_signal()` selects: generating a waveform always selects the next combination per `VariantSelectionMode`. The flag governs *reading*: with it on (the default), `selected_value()` called outside an update also selects, and with it off such a read returns the active combination's value. To hold one combination, pin it with `set_variant_index` (or `<` / `>` in a panel); code that only reports should read `active_variant_values`.
+
 Supporting methods include:
 
 - `build_variant_combinations_`

@@ -317,8 +317,9 @@ classdef SoundFile < stimgen.StimType
         function remove_files(obj, sel)
             % remove_files(obj, sel)
             % Remove entries selected by index, label, or file name.
-            % Remaining entries are renumbered, so FileIndex is clamped to the
-            % new catalog size.
+            % Remaining entries are renumbered, and FileIndex is renumbered
+            % with them so it goes on naming the same files; an entry that
+            % named a removed file is dropped.
             idx  = obj.find_file(sel);
             keep = setdiff(1:obj.NFiles, idx);
 
@@ -331,13 +332,26 @@ classdef SoundFile < stimgen.StimType
             c.Embedded      = c.Embedded(keep);
             c.Data          = c.Data(keep);
 
-            % Clamp FileIndex BEFORE the catalog shrinks, so the regeneration
-            % triggered by set.Catalog never sees an out-of-range index.
-            fi = unique(obj.FileIndex(obj.FileIndex <= numel(keep)), 'stable');
+            % Each surviving FileIndex entry becomes the new position of the
+            % file it named. Dropping only the out-of-range entries, as this
+            % did, left the rest pointing one file along: with FileIndex
+            % [2 3], removing file 1 selected what had been files 3 and 4.
+            [stays, newPos] = ismember(obj.FileIndex, keep);
+            fi = unique(newPos(stays), 'stable');
             if isempty(fi), fi = 1; end
-            obj.FileIndex = fi;
+            fi = reshape(fi, 1, []);
 
+            % Both change together, with regeneration held: FileIndex alone
+            % would be generated against the old catalog, and the catalog
+            % alone against the old indices. One generation afterwards.
+            was = obj.hold_updates(true);
+            release = onCleanup(@() obj.hold_updates(was));
+            obj.FileIndex = fi;
             obj.Catalog = c;
+            clear release
+            if ~was
+                obj.update_signal();
+            end
         end
 
 

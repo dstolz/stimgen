@@ -53,7 +53,9 @@ classdef Tone < stimgen.StimType
             freq = double(obj.selected_value("Frequency"));
             onsetPhase = double(obj.selected_value("OnsetPhase"));
             polarity = double(obj.selected_value("Polarity"));
-            
+
+            obj.assert_below_nyquist_(freq, "Frequency");
+
             % OnsetPhase is in degrees (label, tooltip and docs all say so),
             % the same convention AMnoise follows.
             obj.Signal = sin(2.*pi.*freq.*t+deg2rad(onsetPhase));

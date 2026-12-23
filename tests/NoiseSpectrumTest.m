@@ -147,13 +147,15 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             testCase.verifyEqual(m.SpectrumTable.Frequency, [250 1000 8000]);
             testCase.verifyEqual(m.SpectrumTable.LevelDb, [0 -6 -24]);
 
-            % The panel offers the loader with the table, and only then.
+            % The panel offers the loader whatever Spectrum is. It used to
+            % appear only once "table" was selected, and selecting "table"
+            % with no table is rolled back, so it could never be reached.
             pm = m.get_prop_meta();
             testCase.verifyEqual(pm.LoadSpectrumTable.widget, 'button');
             testCase.verifyTrue(ismethod(m, pm.LoadSpectrumTable.callback));
             testCase.verifySubstring(pm.LoadSpectrumTable.text, '3 points');
             m.Spectrum = "pink";
-            testCase.verifyFalse(isfield(m.get_prop_meta(), 'LoadSpectrumTable'));
+            testCase.verifyTrue(isfield(m.get_prop_meta(), 'LoadSpectrumTable'));
 
             % Bad tables are refused; asking for a table that is not there
             % is an error, not white noise.
@@ -274,7 +276,9 @@ classdef NoiseSpectrumTest < matlab.unittest.TestCase
             testCase.verifyFalse(any(isfield(m, {'SpectralSlope', 'IRNDelay', 'IRNGain'})));
             testCase.verifyEqual(string(m.Spectrum.itemsData), ...
                 ["white" "pink" "brown" "blue" "violet" "custom" "ltass" "table"]);
-            testCase.verifyFalse(isfield(m, 'LoadSpectrumTable'));
+            % The loader is there before any table is: it is how one gets in.
+            testCase.verifyTrue(isfield(m, 'LoadSpectrumTable'));
+            testCase.verifySubstring(m.LoadSpectrumTable.text, '0 points');
 
             n.Spectrum = "custom";
             testCase.verifyTrue(isfield(n.get_prop_meta(), 'SpectralSlope'));

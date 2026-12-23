@@ -93,6 +93,10 @@ if stopFreq <= max(freqs)
 end
 
 so = stimgen.SweptSine;
+% Held while it is configured: assigned live, each property regenerated the
+% sweep from a half-set object, and the class's default 20 kHz stop is above
+% Nyquist at a low hardware rate until StopFrequency is assigned.
+soHeld = so.hold_updates(true);
 so.Fs = fs;
 so.Duration = duration;
 so.StartFrequency = startFreq;
@@ -100,6 +104,7 @@ so.StopFrequency = stopFreq;
 so.ChirpType = "log-sine";
 so.ApplyCalibration = false;   % the excitation must stay raw; scaling it by an
                                % existing LUT would fold that LUT into the result
+so.hold_updates(soHeld);
 so.update_signal();
 
 % Record past the end of the chirp: play_and_record returns exactly as many

@@ -14,7 +14,7 @@ function names = active_user_properties(obj)
 names = string(obj.UserProperties);
 keep  = true(size(names));
 for k = 1:numel(names)
-    keep(k) = ~obj.is_inactive_background_property_(names(k));
+    keep(k) = ~obj.is_inactive_property_(names(k));
 end
 names = names(keep);
 end

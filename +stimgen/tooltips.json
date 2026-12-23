@@ -27,7 +27,7 @@
     "VariantSelectionMode": "Serial = table order; ShuffleUniform = random; ShuffleLeastUsed = random, least-presented first; CustomSelector = custom class.",
     "VariantCombinationMode": "Cartesian = all combinations; PairwiseStrict = element-wise, equal length; PairwiseScalarExpand = element-wise with scalar repeat.",
     "VariantSelectorClass": "Custom variant selector class name. Used only when Selection Mode is CustomSelector.",
-    "VariantReselectOnUpdate": "Reselect variant every update. Off: variant fixed until manually stepped with < / >.",
+    "VariantReselectOnUpdate": "On: reading a varying parameter between updates also selects the next variant. Off: only generating the waveform (Run, an edit, update_signal) selects one. Neither pins a variant; use < / > for that.",
     "Background": "Ongoing sound this stimulus is embedded in by a presenter that plays one continuously (tone in noise). None = presented in quiet. The waveform itself is unchanged; Play auditions the stimulus in its background.",
     "BackgroundLevel": "Level of the background in dB SPL (rms), independent of Sound Level. Vectorizable, but a presenter plays one background per run, so a series made here runs blocked. Requires loaded calibration.",
     "BackgroundHighPass": "Lower -6 dB edge of the background noise band in Hz. Vectorizable.",

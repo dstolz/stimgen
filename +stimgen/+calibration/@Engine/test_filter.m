@@ -134,6 +134,10 @@ startFreq = max(band(1) * 2^(-SWEEP_MARGIN_OCT), eps);
 stopFreq  = min(band(2) * 2^( SWEEP_MARGIN_OCT), maxUsable);
 
 so = stimgen.SweptSine;
+% Held while it is configured: assigned live, each property regenerated the
+% sweep from a half-set object, and the class's default 20 kHz stop is above
+% Nyquist at a low hardware rate until StopFrequency is assigned.
+soHeld = so.hold_updates(true);
 so.Fs             = fs;
 so.Duration       = options.Duration;
 so.StartFrequency = startFreq;
@@ -141,6 +145,7 @@ so.StopFrequency  = stopFreq;
 so.ChirpType      = "log-sine";
 so.ApplyCalibration = false;   % the raw condition must stay raw; scaling by
                                % the LUT would fold it into both measurements
+so.hold_updates(soHeld);
 so.update_signal();
 
 base = reshape(so.Signal, 1, []);

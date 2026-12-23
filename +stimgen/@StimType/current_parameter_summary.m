@@ -35,9 +35,9 @@ try
         if ~isprop(obj, char(propName))
             continue
         end
-        % A background setting the current Background does not use is not a
-        % parameter of this stimulus, whatever value was left in it.
-        if obj.is_inactive_background_property_(propName)
+        % A setting the stimulus as set does not use is not a parameter of
+        % it, whatever value was left there.
+        if obj.is_inactive_property_(propName)
             continue
         end
 

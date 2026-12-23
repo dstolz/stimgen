@@ -183,7 +183,17 @@ try
         % vectorized/variant property (see stimgen.components.Oscillator.Shape).
         value = string(value);
     end
-    stimObj.(src.Tag) = value;
+    % Held: the one generation for this edit is the update_signal() below.
+    % Assigned live, the property listener generated the waveform too, so
+    % every edit selected the next variant twice.
+    wasHeld = stimObj.hold_updates(true);
+    try
+        stimObj.(src.Tag) = value;
+    catch assignErr
+        stimObj.hold_updates(wasHeld);
+        rethrow(assignErr);
+    end
+    stimObj.hold_updates(wasHeld);
     % Lets a stimulus react to the edit before the signal is rebuilt, e.g.
     % Tone re-rendering the Window Duration widget when Window Method
     % changes the units it is expressed in.
