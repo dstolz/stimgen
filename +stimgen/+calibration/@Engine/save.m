@@ -33,6 +33,20 @@ end
 
 s = obj.to_struct();
 
-save(ffn, '-struct', 's');
+% Written beside the target and moved over it, so the target is at every
+% instant the old file or the complete new one. Saved straight over it, an
+% interrupted write left neither.
+[saveDir, saveName] = fileparts(ffn);
+if isempty(saveDir), saveDir = pwd; end
+partial = fullfile(saveDir, ['.' saveName '.partial.mat']);
+try
+    save(partial, '-struct', 's');
+    stimgen.util.atomic_move(partial, ffn, Overwrite=true);
+catch ME
+    if isfile(partial)
+        try, delete(partial); catch, end
+    end
+    rethrow(ME);
+end
 stimgen.util.vprintf(0, 'Saved calibration: "%s"', ffn);
 end

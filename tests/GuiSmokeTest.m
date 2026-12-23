@@ -530,8 +530,9 @@ classdef GuiSmokeTest < matlab.unittest.TestCase
             press_(testCase, 'Calibrate Clicks');
             verify_answered_(testCase, t);
             testCase.assertTrue(isfield(eng.CalibrationData, 'click'));
-            testCase.verifyEqual(eng.CalibrationData.click.duration, [1e-4; 2e-4; 4e-4], ...
-                'AbsTol', 1e-12);
+            % The table is keyed on the durations played: whole samples.
+            testCase.verifyEqual(eng.CalibrationData.click.duration, ...
+                round(eng.Fs .* [1e-4; 2e-4; 4e-4]) ./ eng.Fs, 'AbsTol', 1e-12);
 
             t = answer_dialog_(testCase, 'Test Click Lookup Table', {});
             press_(testCase, 'Test Clicks');

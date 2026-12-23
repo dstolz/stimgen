@@ -75,6 +75,10 @@ hg = window_gate_(h(gateFirst:loc.window_last), preSamples, FADE_FRACTION, ...
                   round(FADE_MAX_MS * 1e-3 * fs));
 
 A.transfer  = obj.estimate_transfer_metrics_(hg, fs, band, gateFirst - 1);
+% The delay taken out of the phase is the gate's start, a few milliseconds
+% ahead of the arrival (and 0 for a path shorter than that). What is reported
+% as the rig's bulk delay is the arrival itself.
+A.transfer.bulk_delay_s = (loc.onset_index - 1) / fs;
 A.impulse   = obj.estimate_impulse_metrics_(hb, fs, loc, band, searchLast);
 A.harmonics = obj.estimate_sweep_harmonics_(hb, fs, loc, sweep, geom);
 
@@ -91,6 +95,7 @@ if ffLast - gateFirst > 16
     hff = window_gate_(h(gateFirst:ffLast), preSamples, FADE_FRACTION, ...
                        round(FADE_MAX_MS * 1e-3 * fs));
     A.free_field = obj.estimate_transfer_metrics_(hff, fs, band, gateFirst - 1);
+    A.free_field.bulk_delay_s = (loc.onset_index - 1) / fs;
     A.free_field.gate_length_s = (ffLast - loc.onset_index) / fs;
     % One period has to fit inside the gate for the point to mean anything.
     A.free_field.valid_above_hz = 1 / max(A.free_field.gate_length_s, eps);
