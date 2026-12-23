@@ -257,6 +257,32 @@ classdef CalibrationEngineTest < matlab.unittest.TestCase
             testCase.verifyTrue(contains(s, sprintf('Delay            %.3f ms', d.delay_s * 1e3)));
         end
 
+        function clickSnrTellsAClickFromNoise(testCase)
+            % A click's SNR is its peak over the peak its record's noise
+            % would reach (Engine.click_snr_). On the simulated rig a click
+            % stands tens of dB clear, at every duration -- the spectral
+            % figure this replaced put a clean short click below the 10 dB
+            % floor and so out of the click test's verdict.
+            rig = SimRigAdapter();
+            eng = stimgen.calibration.Engine(rig);
+            eng.calibrate_clicks([1e-4 2e-4 4e-4], 1);
+            snr = eng.CalibrationData.click.metrics.snr_db;
+            testCase.verifyGreaterThan(min(snr), 20);
+
+            r = eng.test_clicks([1e-4 2e-4 4e-4], [], RepeatCount=1);
+            testCase.verifyTrue(any(r.tested(:)));
+            testCase.verifyTrue(all(r.reliable(r.tested)), ...
+                'A clean click was excluded from the verdict as below the SNR floor.');
+
+            % The same sweep with the speaker (all but) disconnected records
+            % noise alone, and has to score as noise.
+            quiet = SimRigAdapter('MidbandPaPerV', 1e-9);
+            engQuiet = stimgen.calibration.Engine(quiet);
+            engQuiet.calibrate_clicks([1e-4 2e-4 4e-4], 1);
+            snrQuiet = engQuiet.CalibrationData.click.metrics.snr_db;
+            testCase.verifyLessThan(max(snrQuiet), 10);
+        end
+
         function loadRejectsOtherExtensions(testCase)
             tmp = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             ffn = fullfile(tmp.Folder, 'old.sgc');

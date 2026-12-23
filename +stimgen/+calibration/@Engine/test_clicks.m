@@ -67,8 +67,11 @@ function results = test_clicks(obj, durs, levels, options)
 %                              scale the click LUT itself is on)
 %     error_db               - measured minus requested
 %     sd_db                  - across-repeat spread of the measured level
-%     snr_db                 - measurement quality per point (no THD: an
-%                              impulse has no fundamental to refer one to)
+%     snr_db                 - measurement quality per point: the response
+%                              peak over the peak the record's own noise
+%                              would reach (click_snr_; about 0 dB for a
+%                              record of noise). No THD: an impulse has no
+%                              fundamental to refer one to
 %     clipping               - response clipped at this point
 %     extrapolated           - (D,1) duration outside the LUT's span
 %     tested                 - point was played and measured
@@ -245,7 +248,7 @@ try
                 measSplAll(rep, i, li) = obj.compute_spl_voltage_(m, "peak");
 
                 response = obj.ResponseSignal;
-                [~, snrAll(rep, i, li)] = obj.estimate_noise_snr_(response, fs, nan);
+                snrAll(rep, i, li) = obj.click_snr_(y, response);
 
                 h = obj.estimate_headroom_(y, response);
                 clipAny(i, li) = clipAny(i, li) || ...

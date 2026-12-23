@@ -101,7 +101,12 @@ try
             m = m + mRep;
             clickMeasAll(rep, i) = mRep;
             response = obj.ResponseSignal;
-            [clickNoiseFloorAll(rep, i), clickSnrAll(rep, i)] = obj.estimate_noise_snr_(response, fs, nan);
+            % The noise floor is the record's spectral median, as for the
+            % other tables. The SNR is not taken from that spectrum: with no
+            % tone to look for, estimate_noise_snr_ returns how peaked the
+            % spectrum is, which says nothing about a click (see click_snr_).
+            clickNoiseFloorAll(rep, i) = obj.estimate_noise_snr_(response, fs, nan);
+            clickSnrAll(rep, i) = obj.click_snr_(y, response);
             clickHeadroomAll(rep, i) = obj.estimate_headroom_(y, response);
 
             % Publish the running average rather than waiting for the point to

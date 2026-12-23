@@ -724,6 +724,7 @@ classdef Engine < handle
         [name, lut] = resolve_tone_lut_(obj) % Which LUT serves tone lookups, and its contents.
         [spl_db, voltage] = compute_spl_voltage_(obj, measurement, mode) % Convert measurement to SPL and normative voltage.
         [noiseFloorDb, snrDb] = estimate_noise_snr_(obj, y, fs, toneFreq) % Estimate noise floor and SNR.
+        snrDb = click_snr_(obj, excitation, response) % A click's peak over the peak of its record's noise.
         results = analyze_background_(obj, records, fs, options) % Reduce silent records to the background analysis.
         [thdDb, h2Db, h3Db] = estimate_harmonics_(obj, y, fs, fundamentalFreq) % Estimate THD and harmonic levels.
         A = analyze_sweep_response_(obj, x, y, fs, sweep) % Full swept-sine analysis from one deconvolution.
