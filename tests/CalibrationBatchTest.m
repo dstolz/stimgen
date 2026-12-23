@@ -52,6 +52,16 @@ classdef CalibrationBatchTest < matlab.unittest.TestCase
             testCase.verifyEqual(r.Revision, 2);
             testCase.verifyEqual(b.record(rec.CalibrationId).LocationId, id);
 
+            % A revision cannot blank the label. One that did was written
+            % (a "" label is not isempty in memory) and then made the
+            % manifest unreadable, since it reads back from JSON as '';
+            % the batch must still commit and load after the refusal.
+            testCase.verifyError(@() b.revise_location(id, Label=""), ...
+                'stimgen:calibration:Location:missingLabel');
+            testCase.verifyError(@() b.revise_location(id, Label="   "), ...
+                'stimgen:calibration:Location:missingLabel');
+            b.edit_location(r.LocationId, Notes="still writable");
+
             % Reload keeps IDs; adopting keeps the ID in another batch.
             c = stimgen.calibration.Batch.load(b.Folder);
             testCase.verifyEqual([c.Locations.LocationId], [b.Locations.LocationId]);
@@ -61,6 +71,10 @@ classdef CalibrationBatchTest < matlab.unittest.TestCase
             testCase.verifyError(@() b2.adopt_location(r), 'stimgen:calibration:Batch:locationExists');
             other = r; other.ArenaId = "someone-else";
             testCase.verifyError(@() b2.adopt_location(other), 'stimgen:calibration:Batch:arenaMismatch');
+            b3 = CalibrationTestSupport.batch(testCase);
+            blank = r; blank.Label = "";
+            testCase.verifyError(@() b3.adopt_location(blank), ...
+                'stimgen:calibration:Location:missingLabel');
 
             % An unused location can be removed.
             u = b.add_location("spare");

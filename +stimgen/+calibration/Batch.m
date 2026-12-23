@@ -391,6 +391,9 @@ classdef Batch < handle
                 error('stimgen:calibration:Batch:locationExists', ...
                     'Location %s is already in this batch.', location.LocationId);
             end
+            if strlength(strip(string(location.Label))) == 0
+                error('stimgen:calibration:Location:missingLabel', 'A location needs a Label.');
+            end
             loc = location;
             if loc.CreatedAt == "", loc.CreatedAt = obj.iso_now_(); end
             S = obj.S_;
@@ -457,6 +460,13 @@ classdef Batch < handle
             loc.Edits = struct('at', {}, 'operator', {}, 'field', {}, 'old', {}, 'new', {});
             names = fieldnames(opts);
             for k = 1:numel(names)
+                % As edit_location checks. A blank label written here is ""
+                % in memory, which the manifest check used to pass, and ''
+                % once the file is read back, which it does not: the batch
+                % could then be neither committed to nor opened.
+                if strcmp(names{k}, 'Label') && strlength(strip(string(opts.Label))) == 0
+                    error('stimgen:calibration:Location:missingLabel', 'A location needs a Label.');
+                end
                 loc.(names{k}) = opts.(names{k});
             end
             S.Locations(end+1) = loc;
@@ -1082,7 +1092,12 @@ classdef Batch < handle
             else
                 draft = stimgen.calibration.manifest.equipment_template();
             end
-            draft = prefill_from_adapter_(draft, options.Adapter);
+            % A draft built from a stored set describes the hardware of the
+            % run that set was recorded for; an Equipment argument describes
+            % this one. Only the first is corrected from what the adapter
+            % attached now says about itself.
+            inherited = isempty(options.Equipment);
+            draft = prefill_from_adapter_(draft, options.Adapter, inherited);
 
             eng = stimgen.calibration.Engine();
             if ~isempty(options.Adapter)
@@ -1160,6 +1175,13 @@ classdef Batch < handle
             ok = false;
             if ~prior.MicSensitivityKnown
                 why = "the earlier calibration's sensitivity is not a known one.";
+                return
+            end
+            % A run marked Failed is one somebody decided not to trust; the
+            % reason may well have been its reference step (a calibrator not
+            % seated on the microphone).
+            if string(from.State) == "Failed"
+                why = "the earlier calibration is marked Failed.";
                 return
             end
             prev = obj.equipment_for(from);
@@ -1710,9 +1732,22 @@ if ~isfield(rc, 'reference'), rc.reference = []; end
 es.referenceCalibrator = orderfields(rc, {'make', 'model', 'serial', 'frequencyHz', 'levelDbSpl', 'reference'});
 end
 
-function es = prefill_from_adapter_(es, adapter)
+function es = prefill_from_adapter_(es, adapter, inherited)
 % Fill empty acquisition and DAC identity from what the adapter says about
-% its device; anything the operator already entered stays.
+% its device; anything the operator entered for this session stays.
+%
+% inherited says the draft was not entered for this session but copied from a
+% stored set (the earlier record's, or the batch default). There the adapter's
+% own account of the converter and input it is using replaces what the set
+% recorded: the set describes the hardware of an earlier run, and a repeat
+% made through another input or another card used to be written into the
+% manifest under the old one. It also made can_carry_ compare the earlier set
+% with a copy of itself, so a microphone sensitivity was carried across to an
+% input it was never measured on; with the draft corrected here, that
+% comparison sees the difference and refuses.
+if nargin < 3
+    inherited = false;
+end
 if isempty(adapter), return; end
 try
     d = adapter.describe_device();
@@ -1724,10 +1759,15 @@ if isfield(d, 'Device') && strlength(string(d.Device)) > 0
     id = string(d.Device);
 end
 if id ~= ""
-    if isempty(es.measurement.acquisition.id), es.measurement.acquisition.id = char(id); end
-    if isempty(es.playback.dac.id), es.playback.dac.id = char(id); end
+    if isempty(es.measurement.acquisition.id) || inherited
+        es.measurement.acquisition.id = char(id);
+    end
+    if isempty(es.playback.dac.id) || inherited
+        es.playback.dac.id = char(id);
+    end
 end
-if isfield(d, 'InputChannel') && ~isempty(d.InputChannel) && isempty(es.measurement.acquisition.channel)
+if isfield(d, 'InputChannel') && ~isempty(d.InputChannel) ...
+        && (isempty(es.measurement.acquisition.channel) || inherited)
     es.measurement.acquisition.channel = char(string(d.InputChannel));
 end
 end

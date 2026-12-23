@@ -62,7 +62,12 @@ for k = 1:numel(locs)
         problems(end+1, 1) = sprintf("locations[%d] has no valid locationId", k); %#ok<AGROW>
         continue
     end
-    if ~isfield(L, 'label') || isempty(L.label)
+    % Blank by content, not by isempty: "" is a 1-by-1 string, so a manifest
+    % still in memory passed with a label that reads back from JSON as ''
+    % and fails -- the same manifest, valid when written and not when read.
+    if ~isfield(L, 'label') || isempty(L.label) ...
+            || ~(ischar(L.label) || isstring(L.label)) ...
+            || all(strlength(strip(string(L.label))) == 0)
         problems(end+1, 1) = sprintf("location %s has no label", L.locationId); %#ok<AGROW>
     end
     if any(locIds == string(L.locationId))

@@ -110,6 +110,25 @@ classdef CalibrationSessionTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(sess.CarriedMicSensitivity));
         end
 
+        function carryRefusedWhenTheAdapterIsAnotherInput(testCase)
+            % A repeat with no Equipment argument starts from the earlier
+            % record's equipment set. What the adapter attached now says
+            % about its own device replaces that set's acquisition identity,
+            % so a repeat through another input is recorded as that input --
+            % and the microphone sensitivity, measured on the first, is not
+            % carried across to it. (The draft used to keep the earlier
+            % identity, which made the carry check compare the earlier set
+            % with a copy of itself.)
+            b = CalibrationTestSupport.batch(testCase);
+            loc = b.add_location("centre");
+            CalibrationTestSupport.measured(b, loc.LocationId);
+            sess = b.repeat_calibration(loc.LocationId, ...
+                Adapter=IdentityRigAdapter('InputChannel', 2), CarryMicSensitivity=true);
+            testCase.verifyFalse(sess.Engine.MicSensitivityKnown);
+            testCase.verifyTrue(isnan(sess.CarriedMicSensitivity));
+            testCase.verifyEqual(string(sess.Equipment.measurement.acquisition.channel), "2");
+        end
+
         function repeatKeepsEarlierFileAndSettings(testCase)
             b = CalibrationTestSupport.batch(testCase);
             loc = b.add_location("centre");
