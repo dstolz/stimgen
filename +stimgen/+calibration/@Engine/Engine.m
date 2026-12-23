@@ -361,6 +361,7 @@ classdef Engine < handle
         [info, diagnostics] = measure_conduction_delay(obj, options) % Measure speaker-to-mic conduction delay with a click probe.
         results = measure_background(obj, duration, repeatCount, options) % Capture and characterize the background with nothing presented.
         capture = play_and_capture(obj, signal, options) % Play an arbitrary waveform and return the microphone record aligned to it.
+        v = output_ceiling(obj) % Largest drive the rig reproduces: min(MaxOutputVoltage, adapter full scale).
         calibrate_tones(obj, freqs, repeatCount, options) % Build tone calibration LUT.
         calibrate_clicks(obj, durs, repeatCount, options) % Build click calibration LUT.
         calibrate_swept_sine(obj, duration, freqs, repeatCount, tailDuration) % Run swept-sine calibration.
@@ -534,6 +535,7 @@ classdef Engine < handle
             args.Elapsed    = obj.run_elapsed_();
 
             metrics = obj.live_metrics_();
+            recordClipped = metrics.clipping;
             for k = 1:2:numel(varargin)
                 if strcmp(varargin{k}, 'Metrics')
                     metrics = obj.merge_struct_(metrics, varargin{k+1});
@@ -541,6 +543,9 @@ classdef Engine < handle
                     args.(varargin{k}) = varargin{k+1};
                 end
             end
+            % A caller that judged its own segment (one burst of a train)
+            % adds to the whole-record verdict, it does not replace it.
+            metrics.clipping = logical(metrics.clipping) || recordClipped;
             args.Metrics = metrics;
 
             nv = namedargs2cell(args);
@@ -634,6 +639,7 @@ classdef Engine < handle
             c = struct( ...
                 'ReferenceLevel',    obj.ReferenceLevel, ...
                 'MicSensitivity',    obj.MicSensitivity, ...
+                'MicSensitivityKnown', obj.MicSensitivityKnown, ...
                 'NormativeValue',    obj.NormativeValue, ...
                 'ExcitationVoltage', obj.ExcitationVoltage, ...
                 'MaxOutputV',        obj.output_ceiling_(), ...
@@ -644,8 +650,13 @@ classdef Engine < handle
         function m = live_metrics_(obj)
             % Scalars derivable from the response record alone. Clipping is
             % judged by estimate_headroom_, the same test whose verdict is
-            % stored in the calibration metrics, so the warning on screen and
-            % the flag in the saved file cannot disagree.
+            % stored in the calibration metrics -- over the WHOLE record
+            % here. A sweep that judges each burst of a train on its own
+            % (the flat-top test is relative to the segment it is given, so
+            % a burst can trip it where the record, diluted by the gaps,
+            % does not) passes that burst's verdict in its Metrics, and
+            % live_snapshot_ ORs the two: what is stored as clipped is then
+            % always shown as clipped.
             m = stimgen.calibration.LiveUpdate.default_metrics();
             % The response panel draws its clipping rails at the input's
             % range, the ceiling the response is actually judged against.

@@ -232,6 +232,7 @@ try
         % would draw a staircase and hide the error the run exists to show.
         tbl = obj.empty_table_(nD);
         tbl.x = durs(:).';
+        tbl.target_db = levelDb;   % the reference line: the level under test
 
         stimgen.util.vprintf(1, 'Click LUT test: level %d/%d, %g dB peSPL, %d point(s)', ...
             li, nL, levelDb, nnz(playable(:, li)));

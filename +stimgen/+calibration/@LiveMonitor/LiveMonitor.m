@@ -782,16 +782,38 @@ classdef LiveMonitor < handle
             end
         end
 
-        function s = calibration_stamp_(eng)
-            % Age of the calibration, so a stale file is obvious on screen.
+        function s = calibration_stamp_(eng, field)
+            % s = calibration_stamp_(eng)
+            % s = calibration_stamp_(eng, field)
+            % Age of what a panel shows, so a stale file is obvious on screen.
             % Every panel drawn from committed data carries it, which is why
             % it is here rather than local to one of them.
+            %
+            % With field ("tone", "click", "swept_sine"), the date that TABLE
+            % was measured (its measured_on). CalibrationTimestamp is one
+            % date for the whole calibration and every sweep overwrites it,
+            % so a tone table from last month read "measured today" after a
+            % click sweep. A table saved before tables carried a date, and
+            % the view of all of them together, say so: the date shown is
+            % when the calibration last changed.
+            if nargin > 1
+                C = eng.CalibrationData;
+                f = char(field);
+                if isstruct(C) && isfield(C, f) && isstruct(C.(f)) ...
+                        && isfield(C.(f), 'measured_on') ...
+                        && isdatetime(C.(f).measured_on) ...
+                        && isscalar(C.(f).measured_on) && ~isnat(C.(f).measured_on)
+                    s = sprintf('measured %s', ...
+                        char(datetime(C.(f).measured_on, Format='dd-MMM-yyyy HH:mm')));
+                    return
+                end
+            end
             t = eng.CalibrationTimestamp;
             if isnat(t)
                 s = 'measurement date unknown';
                 return
             end
-            s = sprintf('measured %s', ...
+            s = sprintf('calibration last changed %s', ...
                 char(datetime(t, Format='dd-MMM-yyyy HH:mm')));
         end
 

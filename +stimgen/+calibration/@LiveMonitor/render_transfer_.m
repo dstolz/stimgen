@@ -152,15 +152,32 @@ end
 
 % ------------------------------------------------------------------------ %
 function render_normative_(obj, ax, k, xd, d)
-% The target level the voltage LUT is solved for.
-v = d.Context.NormativeValue;
+% The level the points are meant to reach: the normative level a sweep's
+% voltage LUT is solved for, or -- during a LUT test -- the level under test.
+% A test at 60 dB against an 80 dB normative line drew a correct table 20 dB
+% below "the" reference.
+[v, name] = target_level_(d);
 if ~isfinite(v) || ~any(isfinite(xd))
     obj.drop_(k('norm'));
     return
 end
 h = obj.gobj_(k('norm'), @() line(ax, NaN, NaN, LineStyle=':', ...
-    Color=[0.35 0.35 0.35], LineWidth=0.75, DisplayName='normative level'));
-set(h, XData=[min(xd) * 0.9, max(xd) * 1.1], YData=[v v]);
+    Color=[0.35 0.35 0.35], LineWidth=0.75, DisplayName=name));
+set(h, XData=[min(xd) * 0.9, max(xd) * 1.1], YData=[v v], DisplayName=name);
+end
+
+% ------------------------------------------------------------------------ %
+function [v, name, isTest] = target_level_(d)
+% The reference level of a payload and what to call it.
+v      = d.Context.NormativeValue;
+name   = 'normative level';
+isTest = false;
+if isstruct(d.Table) && isfield(d.Table, 'target_db') && isscalar(d.Table.target_db) ...
+        && isfinite(d.Table.target_db)
+    v      = d.Table.target_db;
+    name   = sprintf('level under test (%g dB)', v);
+    isTest = true;
+end
 end
 
 % ------------------------------------------------------------------------ %
@@ -173,10 +190,16 @@ ax.YAxis(2).Visible = 'on';   % show_background hides it; a run owns it again
 
 vAll = T.voltage;
 show = valid & isfinite(vAll) & vAll > 0;
+[~, ~, isTest] = target_level_(d);
+if isTest
+    voltName = 'drive V for the level under test';
+else
+    voltName = 'drive V for normative';
+end
 h = obj.gobj_(k('volt'), @() line(ax, NaN, NaN, LineStyle='-', ...
     Color=[0.20 0.55 0.25], LineWidth=0.75, ...
-    DisplayName='drive V for normative'));
-set(h, XData=xd(show), YData=vAll(show));
+    DisplayName=voltName));
+set(h, XData=xd(show), YData=vAll(show), DisplayName=voltName);
 
 maxV = d.Context.MaxOutputV;
 if isfinite(maxV) && maxV > 0 && any(isfinite(xd))

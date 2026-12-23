@@ -56,6 +56,16 @@ convert = @(v) stimgen.calibration.LiveMonitor.convert_spectrum_(v, ...
     obj.SpectrumUnits, d.Context.MicSensitivity, noiseBw);
 [lvl, info] = convert(vrms);
 
+% An acoustic unit with no measured sensitivity is on the engine's 1 V/Pa
+% placeholder: the curve is right in shape and wrong in level by however far
+% the microphone is from that figure, and the axis must not call it dB SPL
+% without saying so.
+if isfield(d.Context, 'MicSensitivityKnown') && ~d.Context.MicSensitivityKnown ...
+        && any(obj.SpectrumUnits == ["dB SPL", "dB SPL/Hz", "Pa"])
+    info.Label = sprintf('%s  [no reference: assumes %.4g V/Pa]', ...
+        info.Label, d.Context.MicSensitivity);
+end
+
 % The ghost advances only when the record itself is new. Redrawing the same
 % record -- which is what a unit change does -- would otherwise promote it to
 % its own ghost and lay a grey copy over the trace it is meant to be compared

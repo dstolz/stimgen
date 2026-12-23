@@ -161,7 +161,7 @@ h = obj.gobj_(k('volt'), @() line(ax, NaN, NaN, LineStyle=':', ...
     DisplayName='drive V for normative'));
 set(h, XData=x(show), YData=v(show));
 
-maxV = eng.MaxOutputVoltage;
+maxV = eng.output_ceiling();
 if ~any(show)
     obj.drop_(k('vmax'));
     obj.drop_(k('vover'));
@@ -196,7 +196,7 @@ function sub = lut_subtitle_(eng, S, spec, x, y)
 % Both stay in the smaller subtitle type, which is what keeps a caption
 % inside its panel when three of them are on tabs of the same width.
 if isempty(y)
-    sub = stimgen.calibration.LiveMonitor.calibration_stamp_(eng);
+    sub = stimgen.calibration.LiveMonitor.calibration_stamp_(eng, spec.field);
     return
 end
 
@@ -207,7 +207,7 @@ else
 end
 span = sprintf('%s  ·  %.1f–%.1f %s', span, min(y), max(y), spec.unit);
 
-detail = stimgen.calibration.LiveMonitor.calibration_stamp_(eng);
+detail = stimgen.calibration.LiveMonitor.calibration_stamp_(eng, spec.field);
 switch spec.field
     case "tone"
         % The delay the embedded probe resolved, and how much it moved
