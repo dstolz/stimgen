@@ -95,6 +95,33 @@ classdef AcousticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(S.Leq(c), expected, 'AbsTol', 0.05);
         end
 
+        function soundLevelsWeightAWaveformAsTheStandardTabulates(testCase)
+            % sound_levels applies the A and C networks to a WAVEFORM with
+            % its own evaluation of the analog transfer function; it does
+            % not call weighting_db, whose curve the table test above
+            % checks. At 1 kHz every implementation reads 0 dB, so that
+            % frequency alone says nothing: a bilinear-transformed IIR, the
+            % obvious alternative, reads 7 dB low at 16 kHz on a 48 kHz
+            % converter and would pass. These are sines well away from
+            % 1 kHz against IEC 61672-1 Table 3, at the exact (base-ten)
+            % frequencies behind its nominal 8 and 16 kHz rows; the table is
+            % given to 0.1 dB.
+            fs = 48000;
+            t  = (0:fs-1) / fs;                 % 1 s: whole cycles at each frequency
+            f  = [ 100   1000  7943  15849];
+            A  = [-19.1   0    -1.1   -6.6];
+            C  = [ -0.3   0    -3.0   -8.5];
+            for k = 1:numel(f)
+                y = sqrt(2) * sin(2*pi*f(k)*t);
+                S = stimgen.util.sound_levels(y, fs, 1);
+                z = S.Weightings == "Z";
+                testCase.verifyEqual(S.Leq(S.Weightings == "A") - S.Leq(z), A(k), ...
+                    'AbsTol', 0.15, sprintf('A weighting at %g Hz', f(k)));
+                testCase.verifyEqual(S.Leq(S.Weightings == "C") - S.Leq(z), C(k), ...
+                    'AbsTol', 0.15, sprintf('C weighting at %g Hz', f(k)));
+            end
+        end
+
         function soundLevelsWithoutSensitivityAreDbReOne(testCase)
             fs = 48000;
             t  = (0:fs-1) / fs;

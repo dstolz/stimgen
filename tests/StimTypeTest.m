@@ -292,6 +292,142 @@ classdef StimTypeTest < matlab.unittest.TestCase
             testCase.verifyNotEmpty(o.Signal);
         end
 
+        function assigningACalibrationDropsTheWaveform(testCase)
+            % A waveform is valid only for the calibration it was scaled by.
+            % Calibration is not an observable property (assigning one must
+            % not select the next variant), so the assignment drops the
+            % waveform instead, and whatever regenerates on an empty Signal
+            % then does so against the new calibration. It used to leave the
+            % old waveform to be played and measured as the new one's.
+            t = stimgen.Tone('Fs', 48000, 'ApplyCalibration', false, 'Duration', 0.01);
+            t.update_signal();
+            testCase.assertNumElements(t.Signal, 480);
+
+            t.Calibration = stimgen.StimCalibration();
+            testCase.verifyEmpty(t.Signal);
+            t.update_signal();
+            testCase.verifyNumElements(t.Signal, 480);
+        end
+
+        function failedGenerationLeavesNoWaveform(testCase)
+            % update_signal assigns Signal before it normalizes, calibrates
+            % and gates, and a failure used to leave whatever it had got to
+            % -- or the previous settings' waveform -- in place, to be
+            % played by anything that regenerates only when Signal is empty.
+            n = stimgen.Noise('Fs', 48000, 'ApplyCalibration', false, 'Duration', 0.1, ...
+                'HighPass', 1000, 'LowPass', 8000);
+            n.update_signal();
+            testCase.assertNumElements(n.Signal, 4800);
+
+            % Held, so the assignment does not itself generate (and fail, as
+            % a warning, under the property listener).
+            n.hold_updates(true);
+            n.LowPass = 30000;                       % above Fs/2
+            n.hold_updates(false);
+            testCase.verifyError(@() n.update_signal(), 'stimgen:Noise:InvalidBand');
+            testCase.verifyEmpty(n.Signal, 'the previous waveform outlived a failed generation');
+
+            % Pinning a combination fails the same way.
+            testCase.verifyError(@() n.set_variant_index(1), 'stimgen:Noise:InvalidBand');
+            testCase.verifyEmpty(n.Signal);
+
+            % The object is still live: a band that fits generates on assignment.
+            n.LowPass = 8000;
+            testCase.verifyNumElements(n.Signal, 4800);
+        end
+
+        function failedVariantSelectionReleasesTheLock(testCase)
+            % Selecting the combination can fail as well as generating it.
+            % The variant-cycle lock is taken before the selection, and a
+            % failure there used to leave it on for good: every later
+            % update_signal() then skipped selection and regenerated one
+            % combination, and property edits stopped regenerating at all.
+            t = stimgen.Tone('Fs', 48000, 'ApplyCalibration', false, 'Duration', 0.01, ...
+                'Frequency', [1000 2000 4000]);
+            t.update_signal();
+            t.VariantSelectionMode = "CustomSelector";      % and no VariantSelectorClass
+            testCase.verifyError(@() t.update_signal(), 'stimgen:StimType:MissingSelectorClass');
+            testCase.verifyEmpty(t.Signal);
+
+            t.VariantSelectionMode = "Serial";
+            t.update_signal();
+            first = t.active_variant_values().Frequency;
+            t.update_signal();
+            second = t.active_variant_values().Frequency;
+            testCase.verifyNotEqual(first, second, 'selection did not resume after a failed one');
+
+            t.Duration = 0.02;                              % an edit regenerates again
+            testCase.verifyNumElements(t.Signal, 960);
+        end
+
+        function summarySkipsBulkDataAndReleasesItsLock(testCase)
+            % A struct held in UserProperties (here a noise spectrum table)
+            % has no one-line form. The parameter summary used to raise on
+            % it, after taking the variant-cycle lock and before giving it
+            % back, with the consequences above.
+            n = stimgen.Noise('Fs', 48000, 'ApplyCalibration', false, 'Duration', 0.1, ...
+                'SoundLevel', [50 60]);
+            n.set_spectrum_table([200 1000 4000 16000], [0 -10 -10 -30]);
+            n.update_signal();
+
+            s = n.current_parameter_summary();
+            testCase.verifyClass(s, 'string');
+            testCase.verifyTrue(isscalar(s));
+
+            n.update_signal();
+            first = n.active_variant_values().SoundLevel;
+            n.update_signal();
+            second = n.active_variant_values().SoundLevel;
+            testCase.verifyNotEqual(first, second, 'the summary left the variant-cycle lock on');
+        end
+
+        function clickTrainHoldsThePeriodsItsRateAndDurationDescribe(testCase)
+            % The click period is a whole number of samples. The count used
+            % to be whole periods of that ROUNDED period, so a train whose
+            % period rounds up lost its last click -- at the class defaults
+            % (97656.25 Hz, 10 Hz, 1 s) nine clicks, not ten.
+            onsets = @(y) find(diff([0 abs(y)]) > 0);
+
+            c = stimgen.ClickTrain('ApplyCalibration', false);
+            c.update_signal();
+            on = onsets(c.Signal);
+            testCase.verifyNumElements(on, 10);
+            testCase.verifyNumElements(c.Signal, c.N);
+            % Every click the old count made is where it was: one rounded
+            % period (9766 samples) apart, starting at sample 1.
+            testCase.verifyEqual(on, 1 + 9766 .* (0:9));
+            testCase.verifyEqual(c.RealizedRate, 97656.25 / 9766, 'RelTol', 1e-12);
+
+            %         Fs        Rate  Duration  clicks
+            cases = [ 48000     10    0.3       3       % 0.3/0.1 lands under 3 in floating point
+                      97656.25  20    0.2       4       % period rounds up
+                      97656.25  10    0.25      2       % a partial last period holds no click
+                      97656.25  2200  1         2219    % period rounds DOWN: unchanged
+                      97656.25  1000  1         997 ];  % 98-sample period, 996.49 Hz
+            for k = 1:size(cases, 1)
+                c = stimgen.ClickTrain('Fs', cases(k, 1), 'Rate', cases(k, 2), ...
+                    'Duration', cases(k, 3), 'ApplyCalibration', false);
+                c.update_signal();
+                testCase.verifyNumElements(onsets(c.Signal), cases(k, 4), ...
+                    sprintf('%g Hz for %g s at %g Hz', cases(k, 2), cases(k, 3), cases(k, 1)));
+            end
+
+            % Alternating clicks keep their order: +, -, +, ...
+            c = stimgen.ClickTrain('Fs', 48000, 'Rate', 10, 'Duration', 0.3, ...
+                'Polarity', 0, 'ApplyCalibration', false);
+            c.update_signal();
+            on = onsets(c.Signal);
+            testCase.verifyEqual(sign(c.Signal(on)), [1 -1 1]);
+
+            % The single click the calibration sweep plays is untouched:
+            % one click, 10 ms in, in a 50 ms record.
+            c = stimgen.ClickTrain('Fs', 48000, 'ClickDuration', 1e-4, 'Duration', 0.05, ...
+                'Rate', 1, 'WindowFcn', "", 'OnsetDelay', 0.01, 'ApplyCalibration', false);
+            c.update_signal();
+            testCase.verifyEqual(find(c.Signal ~= 0), 481:485);
+            testCase.verifyNumElements(c.Signal, 2400);
+        end
+
         function everyStimTypeGivesAGenerationRecord(testCase)
             % At its defaults no class has a variant axis, so the record is
             % one combination with no variant values, sized to the Signal.

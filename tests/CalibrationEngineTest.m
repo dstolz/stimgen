@@ -48,6 +48,33 @@ classdef CalibrationEngineTest < matlab.unittest.TestCase
             testCase.verifyEqual(eng.MicSensitivity, 0.050, 'RelTol', 2e-3);
         end
 
+        function levelsDoNotDependOnCalibratorLevel(testCase)
+            % The calibrator's ReferenceLevel belongs to the sensitivity and
+            % to nothing after it. One conversion used to add it again on
+            % top of the 20 uPa reference: harmless at the default 94 dB,
+            % 20 dB wrong at 114. The sensitivity alone (above) cannot show
+            % that, so here the same rig is referenced at 94 and at 114 dB
+            % and everything measured afterwards has to agree.
+            tone = cell(1, 2);
+            bg   = zeros(1, 2);
+            levels = [94 114];
+            for k = 1:2
+                rig = SimRigAdapter('CalibratorOn', true, 'CalibratorLevel', levels(k));
+                eng = stimgen.calibration.Engine(rig);
+                eng.set_configuration(ReferenceLevel=levels(k));
+                eng.calibrate_reference();
+                rig.CalibratorOn = false;
+                r = eng.measure_background(0.2, 1);
+                bg(k) = r.spl_db;
+                eng.calibrate_tones([500 1000 2000 4000], 1);
+                tone{k} = eng.CalibrationData.tone;
+            end
+            testCase.verifyEqual(tone{2}.spl_db, tone{1}.spl_db, 'AbsTol', 0.1);
+            testCase.verifyEqual(20*log10(tone{2}.voltage ./ tone{1}.voltage), ...
+                zeros(size(tone{1}.voltage)), 'AbsTol', 0.1);
+            testCase.verifyEqual(bg(2), bg(1), 'AbsTol', 0.5);
+        end
+
         function referenceRefusesASilentRecord(testCase)
             % No calibrator: the record is the room alone, and the step must
             % refuse rather than set a sensitivity from noise.
