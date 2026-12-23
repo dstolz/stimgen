@@ -29,6 +29,12 @@ switch type
         value = double(obj.get_selected_property_value_("Frequency"));
     case "click"
         value = double(obj.get_selected_property_value_("ClickDuration"));
+        % The duration played, not the one typed: a click is a whole number
+        % of samples, and the click table is keyed the same way.
+        fsClick = double(obj.Fs);
+        if round(fsClick * value) >= 1
+            value = round(fsClick * value) / fsClick;
+        end
     case "swept_sine"
         % Use geometric mean of start/stop as the representative frequency for LUT lookup.
         f1 = double(obj.get_selected_property_value_("StartFrequency"));

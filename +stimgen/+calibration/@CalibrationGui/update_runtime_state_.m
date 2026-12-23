@@ -34,7 +34,12 @@ hasLut = obj.Engine.IsCalibrated && ...
 % tone-only one: with Tone Lookup From Swept Sine set, the sweep is
 % the table a Tone stimulus is scaled by, so it is what the test
 % has to verify.
-if hasLut && hasAdapter
+% ...and it has to be the table the test will read: with only a swept-sine
+% table and the lookup set to the tone table, Test Tones was enabled and
+% then failed for want of one.
+src = char(obj.Engine.ToneLutSource);
+hasTestTable = isfield(C, src) && ~isempty(C.(src));
+if hasLut && hasTestTable && hasAdapter
     obj.BtnTestTones.Enable = 'on';
 else
     obj.BtnTestTones.Enable = 'off';

@@ -276,7 +276,16 @@ classdef NoiseGenerator < stimgen.stream.BlockGenerator
         end
 
         function [genRec, rngRec] = record_parts_(obj)
-            genRec = struct('Nfft', obj.Nfft, 'CascadeLength', numel(obj.Cascade), ...
+            % From the plan once the generator is closed: release_ empties
+            % Cascade, and the record then said the filter had 0 taps.
+            L = numel(obj.Cascade);
+            try
+                if L == 0 && obj.Plan.CascadeLength > 0
+                    L = obj.Plan.CascadeLength;
+                end
+            catch
+            end
+            genRec = struct('Nfft', obj.Nfft, 'CascadeLength', L, ...
                 'CascadeHash', obj.Plan.CascadeHash, 'BandTapsHash', obj.bandHash_, ...
                 'EqTapsHash', obj.eqHash_, 'Gain', obj.Gain, 'Amplitude', []);
             rngRec = struct('Algorithm', "Threefry4x64_20", 'Seed', obj.Seed, ...

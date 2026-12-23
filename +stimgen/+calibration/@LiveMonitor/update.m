@@ -42,8 +42,8 @@ if d.Phase == "start"
             obj.clear_for_(stimgen.calibration.LiveMonitor.stage_panel(d.Stage));
     end
     obj.LastStage_ = d.Stage;
-    obj.PrevSpectrum_ = {[], []};
-    obj.CurrSpectrum_ = {[], []};
+    obj.PrevSpectrum_ = {[], [], NaN};
+    obj.CurrSpectrum_ = {[], [], NaN};
     obj.LastRecord_ = [];
     obj.drop_('spec_ghost');
     obj.RenderFailed_ = false;

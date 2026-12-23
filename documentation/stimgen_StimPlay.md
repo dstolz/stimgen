@@ -124,6 +124,6 @@ it.
 
 ## Related files
 
-- [+stimgen/StimPlay.m](../../+stimgen/StimPlay.m)
-- [+stimgen/@StimType/StimType.m](../../+stimgen/@StimType/StimType.m)
-- [+stimgen/@StimPlayer/StimPlayer.m](../../+stimgen/@StimPlayer/StimPlayer.m)
+- [+stimgen/StimPlay.m](../+stimgen/StimPlay.m)
+- [+stimgen/@StimType/StimType.m](../+stimgen/@StimType/StimType.m)
+- [+stimgen/@StimPlayer/StimPlayer.m](../+stimgen/@StimPlayer/StimPlayer.m)

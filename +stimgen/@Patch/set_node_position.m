@@ -12,7 +12,12 @@ if ~all(isfinite(pos))
     error('stimgen:Patch:InvalidPosition', 'Node position must be two finite numbers.');
 end
 
+% Held: where a node sits on the canvas is not part of the sound, and the
+% Graph assignment would otherwise regenerate it -- a new noise token and the
+% next variant, for dragging a box.
 g = obj.Graph;
 g.Nodes(i).Position = pos;
+was = obj.hold_updates(true);
+release = onCleanup(@() obj.hold_updates(was));
 obj.Graph = g;
 end

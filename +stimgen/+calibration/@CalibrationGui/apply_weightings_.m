@@ -8,5 +8,11 @@ function apply_weightings_(obj)
 checked = arrayfun(@(h) strcmp(h.Checked, 'on'), obj.WeightingMenus);
 obj.Monitor.Weightings = ...
     stimgen.calibration.LiveMonitor.WeightingTypes(checked);
+% Not during a run: this redraw puts the committed tables on the panels,
+% over the sweep being drawn. The setting is kept and the run's own redraw
+% picks it up.
+if obj.Busy_
+    return
+end
 obj.redraw_transfer_panels_();
 end

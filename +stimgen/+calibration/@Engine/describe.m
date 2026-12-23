@@ -454,9 +454,12 @@ out(end+1,1) = field_("  Loudest band", sprintf('%.0f Hz at %.1f dB SPL', ...
     r.worst_band.frequency, r.worst_band.level_db));
 out(end+1,1) = field_("  Below normative", sprintf('%.1f dB', r.headroom_to_normative_db));
 if ~isempty(r.peaks.frequency)
+    % The peaks are listed in frequency order, so the loudest is found, not
+    % taken from the front.
+    [loudDb, iLoud] = max(r.peaks.level_db);
     out(end+1,1) = field_("  Tonal components", sprintf( ...
-        '%d above the local floor, loudest %.1f Hz', ...
-        numel(r.peaks.frequency), r.peaks.frequency(1)));
+        '%d above the local floor, loudest %.1f Hz at %.1f dB SPL', ...
+        numel(r.peaks.frequency), r.peaks.frequency(iLoud), loudDb));
 end
 if ~isempty(r.flags)
     out(end+1,1) = field_("  Findings", sprintf('%d -- see Measure Background', numel(r.flags)));

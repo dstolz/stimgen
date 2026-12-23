@@ -22,7 +22,9 @@ if isempty(obj.Signal)
     obj.call_update_signal_with_variant_cycle_(); % subclass implementation
 end
 
-tms = obj.Time * 1e3; % seconds -> milliseconds for display
+% One time per sample actually in Signal: a ClickTrain with Truncate on
+% holds fewer samples than Duration describes, and Time is Duration's.
+tms = (0:numel(obj.Signal) - 1) ./ double(obj.Fs) * 1e3; % ms for display
 
 if ~isempty(obj.plotLineHandle) && isvalid(obj.plotLineHandle) && ...
         isvalid(obj.plotAxHandle) && obj.plotAxHandle == ax

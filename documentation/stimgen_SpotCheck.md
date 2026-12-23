@@ -125,6 +125,11 @@ The level error is only reported when the stimulus is genuinely calibrated —
 `ApplyCalibration` is on **and** it carries calibration data. Otherwise the measured level
 is still real, the requested one is not, and a warning says so.
 
+
+An rms-measured stimulus is levelled before its gate is applied, so the energy a `cos2` gate
+removes is expected and is carried in `expected_offset_db` (−1.63 dB for 20 ms with 5 ms
+ramps; −0.05 dB at the defaults). The error is taken against the level less that loss.
+
 ## The capture
 
 `Engine.play_and_capture` surrounds the waveform with silence, and both halves earn

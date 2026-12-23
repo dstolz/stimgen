@@ -34,6 +34,7 @@ if nargin == 1 && (ischar(level) || isstring(level)) && strcmp(level,'-close')
     end
     logFid  = [];
     logDate = [];
+    logFailed = false;   % a new session of logging may try the file again
     return
 end
 
@@ -65,8 +66,14 @@ try
 
     [name, line] = localCallerFrame();
 
+    wasFailed = logFailed;
     [logFid, logDate, logFailed] = localWrite( ...
         logFid, logDate, logFailed, level, c, stamp, name, line, text);
+    if isequal(logFailed, true) && ~isequal(wasFailed, true)
+        % Said once: from here on messages reach the command window only.
+        fprintf(2, ['stimgen: the log file could not be written; file logging is off ' ...
+            'for this session (stimgen.util.vprintfFallback(''-close'') re-arms it).\n']);
+    end
 
     % Negative levels are log-only: recorded, but never put in front of the
     % operator. That is what makes level -1 usable for probes and audit trails.

@@ -924,8 +924,8 @@ before changing `StimPlayer` itself.
 
 ## Related files
 
-- [+stimgen/@StimPlayer/StimPlayer.m](../../+stimgen/@StimPlayer/StimPlayer.m)
-- [+stimgen/StimPlay.m](../../+stimgen/StimPlay.m)
+- [+stimgen/@StimPlayer/StimPlayer.m](../+stimgen/@StimPlayer/StimPlayer.m)
+- [+stimgen/StimPlay.m](../+stimgen/StimPlay.m)
 
 ## Related documentation
 

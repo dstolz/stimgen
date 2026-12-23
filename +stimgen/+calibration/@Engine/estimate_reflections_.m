@@ -74,13 +74,24 @@ end
 r.detection_floor_db = floorDb;
 
 seg = env(first:last);
-[~, pkIdx] = findpeaks(seg, ...
+% Every peak is found, then the list is cut to the strongest maxCount (the
+% first arrival always kept) and put back in time order. NPeaks = maxCount
+% kept the first maxCount in TIME, so in a reverberant record the "strongest
+% reflection" was only the strongest of the earliest dozen.
+[pkVal, pkIdx] = findpeaks(seg, ...
     MinPeakHeight = directEnv * 10 ^ (floorDb / 20), ...
     MinPeakProminence = directEnv * 10 ^ ((floorDb - PROMINENCE_DB) / 20), ...
-    MinPeakDistance = minSep, ...
-    NPeaks = maxCount);
+    MinPeakDistance = minSep);
 if isempty(pkIdx)
     return
+end
+if numel(pkIdx) > maxCount
+    [~, byLevel] = sort(pkVal(:), 'descend');
+    keep = byLevel(1:maxCount);
+    if ~any(keep == 1)
+        keep(end) = 1;
+    end
+    pkIdx = sort(pkIdx(keep));
 end
 
 idx = pkIdx(:) + first - 1;

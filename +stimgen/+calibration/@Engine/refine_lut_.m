@@ -282,6 +282,24 @@ if ~converged && bestIt > 0 && bestIt < numel(iterations) ...
     keptIt   = bestIt;
 end
 
+% A filter designed from this table before it was corrected equalizes the
+% uncorrected one. It goes, as it does when the table is swept again; the
+% test record stays, being the test of the table now kept.
+cdNow = obj.CalibrationData;
+if any([iterations(1:keptIt).n_corrected] > 0) && lutField ~= "click" ...
+        && isfield(cdNow, 'filter') && ~isempty(cdNow.filter) ...
+        && isfield(cdNow, 'filterSource') && string(cdNow.filterSource) == lutField
+    cdNow.filter = [];
+    cdNow.filterGrpDelay = 0;
+    for f = ["filterSource", "filterDesign", "filterTest"]
+        cdNow = stimgen.calibration.Engine.rmfield_safe_(cdNow, f);
+    end
+    obj.CalibrationData = cdNow;
+    stimgen.util.vprintf(0, 1, ...
+        ['The equalization filter was designed from the %s table before it was ' ...
+         'refined and has been removed. Run Design Filter again.'], lutField);
+end
+
 results = struct;
 results.lut_source        = lutField;
 results.level_db          = level;

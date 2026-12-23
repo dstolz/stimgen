@@ -82,7 +82,19 @@ switch wt
         if isfield(pm, 'itemsData')
             x.ItemsData = pm.itemsData;
         end
-        x.Value = obj.(propName);
+        % A dropdown shows one value. A property holding a vector of
+        % variants (Polarity = [1 -1]) used to fail the assignment and take
+        % the whole panel with it; its first value is shown instead.
+        v = obj.(propName);
+        if ~ischar(v) && numel(v) > 1
+            v = v(1);
+        end
+        try
+            x.Value = v;
+        catch ME
+            stimgen.util.vprintf(1, 1, 'Panel: "%s" could not show its value: %s', ...
+                propName, ME.message);
+        end
     case 'button'
         % Action widget: pm.callback names a public no-argument method on
         % obj. Backed by no property, so nothing is read from obj here.

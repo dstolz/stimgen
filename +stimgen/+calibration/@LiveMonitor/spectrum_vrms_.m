@@ -1,4 +1,4 @@
-function [f, vrms, noiseBw] = spectrum_vrms_(y, fs, nBins, spec)
+function [f, vrms, noiseBw, floorVrms] = spectrum_vrms_(y, fs, nBins, spec)
 % [f, vrms, noiseBw] = spectrum_vrms_(y, fs, nBins)
 % [f, vrms, noiseBw] = spectrum_vrms_(y, fs, nBins, spec)
 % Magnitude spectrum of a response record as rms volts per bin, thinned onto a
@@ -41,6 +41,11 @@ function [f, vrms, noiseBw] = spectrum_vrms_(y, fs, nBins, spec)
 %   f       - (1,:) double frequency (Hz)
 %   vrms    - (1,:) double magnitude (V rms per bin)
 %   noiseBw - (1,1) double equivalent noise bandwidth of the window (Hz)
+% floorVrms is the median of the FULL spectrum. The thinned curve keeps the
+% largest value in each display bin so that no line is lost, and a display
+% bin holds more FFT bins the higher it is, so the median of the thinned
+% curve rises with frequency (1 to 6 dB above the true floor in simulation).
+% The floor line is drawn from this instead.
 
 arguments
     y
@@ -49,6 +54,8 @@ arguments
     spec (1,1) stimgen.calibration.SpectralOptions = ...
         stimgen.calibration.SpectralOptions()
 end
+
+floorVrms = NaN;
 
 n = numel(y);
 WELCH_THRESHOLD = 2^15;
@@ -70,6 +77,9 @@ fv = fv(:).';
 keep = fv > 0;
 fv = fv(keep);
 vrmsFull = vrmsFull(keep);
+if ~isempty(vrmsFull)
+    floorVrms = median(vrmsFull);
+end
 
 if isempty(fv)
     f = [];

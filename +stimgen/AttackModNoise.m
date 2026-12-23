@@ -57,24 +57,25 @@ classdef AttackModNoise < stimgen.Noise
             amRate = double(obj.selected_value("AMRate"));
             z = double(obj.selected_value("Z"));
 
-            period = 1/amRate;
-            t = linspace(0,1,round(period*obj.Fs));
-            am = t.^(1-abs(z)).*(1-t);
-            
-            if z < 0 % Ramped
-                am = fliplr(am);
+            % The envelope is evaluated at each sample's own phase in the
+            % modulation cycle, so the rate played is AMRate. One period used
+            % to be built on round(Fs/AMRate) samples and tiled: 500 Hz
+            % played as 500.8 Hz at the default rate, and the tiles could
+            % fall short of the end, leaving a silent tail.
+            t = mod((0:obj.N - 1) ./ double(obj.Fs) .* amRate, 1);
+            if z < 0 % Ramped: the damped shape, reversed in time
+                t = 1 - t;
             end
+            am = t.^(1-abs(z)).*(1-t);
 
-            am = am ./ max(am);
-            
-            % The active combination's Duration: obj.Duration may be a
-            % vector of variants.
-            nperiods = ceil(double(obj.selected_value("Duration"))/period);
-            
-            am = repmat(am,1,nperiods);
-            
-            am(obj.N+1:end) = [];
-            am(end+1:obj.N) = 0;
+            % Normalized by the shape's analytic maximum, at
+            % t = (1-|z|)/(2-|z|), rather than by the largest sample.
+            a = 1 - abs(z);
+            tPeak = a / (1 + a);
+            peak = tPeak^a * (1 - tPeak);
+            if peak > 0
+                am = am ./ peak;
+            end
             
             if obj.EnvelopeOnly
                 obj.Signal = am;

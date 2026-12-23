@@ -4,7 +4,7 @@
 
 Source class:
 
-- [+stimgen/@StimType/StimType.m](../../+stimgen/@StimType/StimType.m)
+- [+stimgen/@StimType/StimType.m](../+stimgen/@StimType/StimType.m)
 
 Concrete subclasses: `Tone`, `Noise`, `AM`, `AMnoise`, `AttackModNoise`, `FMtone`, `ClickTrain`, `SweptSine`, `TORC`, `DMR`, `SoundFile`, `ContinuousTone`, `ContinuousNoise`, and the background modulations `BackgroundAM`, `BackgroundGap`, `BackgroundFM` (loose `.m` files in `+stimgen/`; see [stimgen_StimTypes.md](stimgen_StimTypes.md) and [stimgen_SoundFile.md](stimgen_SoundFile.md)). Subclasses define the constants `CalibrationType` and `Normalization`.
 

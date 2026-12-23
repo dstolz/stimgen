@@ -369,7 +369,7 @@ The remaining display options — spectrum y-axis unit, weighting overlays, the
 previous-measurement ghost, and the drive-voltage axis — are checkable items on
 the **View** menu rather than controls in this column. The four most-used of
 them, plus the log frequency axis, are also toolbar buttons; see
-[Choosing what the plots show](#choosing-what-the-plots-show).
+[Choosing what the plots show](#choosing-how-the-plots-draw).
 
 Rig facts, acquisition and analysis settings live in their own window, opened
 from **Options > Hardware and Analysis Settings...**:
@@ -1026,7 +1026,7 @@ be left empty:
 | Field | Empty means | Why |
 |---|---|---|
 | Test click durations (ms) | geometric midpoints between successive LUT durations, at most 10 | The durations the sweep never measured, where `makima` is doing all the work; at the LUT's own durations the interpolant reproduces the measurement by construction |
-| Requested levels (dB SPL) | Normative Value and 10 and 20 dB below it | Checks that level scales as 20·log10 of drive voltage away from `NormativeValue`, not just that one point of the table is right |
+| Requested levels (dB peSPL) | Normative Value and 10 and 20 dB below it | Checks that level scales as 20·log10 of drive voltage away from `NormativeValue`, not just that one point of the table is right |
 | Number of averages | 2 | A second pass gives the ±1 SD ribbon |
 
 There is no burst schedule and no conduction delay to resolve: a click is brief

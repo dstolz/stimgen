@@ -528,6 +528,36 @@ classdef StimTypeTest < matlab.unittest.TestCase
             testCase.verifyEqual(s.Duration, 0.03, 'AbsTol', 1 / 48000);
         end
 
+        function lowSeverityStimulusFixesHold(testCase)
+            % A vector Rate has an interval per value.
+            c = stimgen.ClickTrain('Fs', 48000, 'ApplyCalibration', false, 'Rate', [10 20]);
+            testCase.verifyEqual(c.ClickInterval, [0.1 0.05], 'RelTol', 1e-12);
+
+            % The attack-modulated envelope repeats at AMRate itself, not at
+            % the rate a whole-sample period gives, and runs to the end.
+            fs = 48000;
+            a = stimgen.AttackModNoise('Fs', fs, 'ApplyCalibration', false, ...
+                'ApplyWindow', false, 'Duration', 0.5, 'AMRate', 7, 'EnvelopeOnly', true);
+            a.update_signal();
+            e = a.Signal;
+            testCase.verifyNumElements(e, round(0.5 * fs));
+            k = round(fs / 7 * 3);                       % three periods on
+            n = 1:2000;
+            testCase.verifyEqual(e(n + k), e(n), 'AbsTol', 0.02 * max(e));
+            testCase.verifyGreaterThan(max(e(end - 3000:end)), 0.5 * max(e));
+
+            % The energy a cos2 gate removes from an rms-measured stimulus is
+            % expected, not a level error.
+            n1 = stimgen.Noise('Fs', fs, 'ApplyCalibration', false, 'Duration', 0.02, ...
+                'WindowDuration', 0.01, 'HighPass', 1000, 'LowPass', 8000);
+            req = stimgen.util.level_request(n1);
+            testCase.verifyEqual(req.mode, "rms");
+            testCase.verifyEqual(req.expected_offset_db, 10 * log10((960 - 480 + 0.375 * 480) / 960), ...
+                'AbsTol', 0.02);
+            n1.ApplyWindow = false;
+            testCase.verifyEqual(stimgen.util.level_request(n1).expected_offset_db, 0);
+        end
+
         function everyStimTypeGivesAGenerationRecord(testCase)
             % At its defaults no class has a variant axis, so the record is
             % one combination with no variant values, sized to the Signal.

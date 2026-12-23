@@ -529,12 +529,12 @@ try
     v = str2num(src.Value); %#ok<ST2NM>
     v = sort(v(:)');
     if isempty(v)
-        error('StimPlayer:InvalidISI', 'Enter a scalar or two-element numeric range for ISI.');
+        error('stimgen:StimPlayer:InvalidISI', 'Enter a scalar or two-element numeric range for ISI.');
     end
     if numel(v) == 1
         v = [v v];
     elseif numel(v) ~= 2 || any(v <= 0)
-        error('StimPlayer:InvalidISI', 'ISI must be a positive scalar or positive [min max] pair.');
+        error('stimgen:StimPlayer:InvalidISI', 'ISI must be a positive scalar or positive [min max] pair.');
     end
     obj.ISI = v ./ 1e3;
     src.Value = mat2str(v);

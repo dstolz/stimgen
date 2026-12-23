@@ -10,6 +10,6 @@ for k = 1:numel(keys)
     delete(h(isgraphics(h)));
 end
 obj.H_ = struct();
-obj.PrevSpectrum_ = {[], []};
+obj.PrevSpectrum_ = {[], [], NaN};
 obj.LastStage_ = "";
 end

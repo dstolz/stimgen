@@ -106,7 +106,7 @@ try
         end
 
         if isempty(playObj.Signal)
-            error('StimPlayer:EmptySignal', ...
+            error('stimgen:StimPlayer:EmptySignal', ...
                 'Stimulus combination %d did not produce a signal for preview.', comboIdx);
         end
 

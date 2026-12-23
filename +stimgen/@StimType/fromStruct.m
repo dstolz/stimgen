@@ -97,6 +97,20 @@ if isfield(S, 'UserProperties')
     end
 end
 
+% The saved order of UserProperties is the order of the variant axes, and
+% so of the combination indices a presentation log recorded. Where the class
+% now lists the same properties in another order, the saved order stands.
+if isfield(S, 'UserProperties')
+    try
+        saved = reshape(string(S.UserProperties), 1, []);
+        now_  = reshape(string(obj.UserProperties), 1, []);
+        if numel(saved) == numel(now_) && isempty(setxor(saved, now_)) && ~isequal(saved, now_)
+            obj.UserProperties = saved;
+        end
+    catch
+    end
+end
+
 obj.ApplyCalibration = applyCal;
 
 clear release   % regeneration on property change is live again

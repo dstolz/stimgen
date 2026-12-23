@@ -224,6 +224,18 @@ classdef Batch < handle
                     revision_text_(lostRevision));
             end
 
+            % A manifest of a newer minor version is readable, but this
+            % version writes back only the fields it knows.
+            if isfield(m, 'formatVersion') && string(m.formatVersion) ...
+                    ~= stimgen.calibration.manifest.current_version()
+                warnings(end+1, 1) = sprintf( ...
+                    ['The manifest is format %s; this stimgen writes %s. Any change made ' ...
+                     'from this session rewrites it without the fields this version does ' ...
+                     'not know.'], string(m.formatVersion), ...
+                    stimgen.calibration.manifest.current_version());
+                stimgen.util.vprintf(0, 1, char(warnings(end)));
+            end
+
             obj = stimgen.calibration.Batch();
             obj.inject_(options);
             obj.Folder = folder;
@@ -1105,9 +1117,12 @@ classdef Batch < handle
             rate = eng.Fs;
             if isfinite(eng.MeasurementSampleRate) && rate > 0 ...
                     && abs(eng.MeasurementSampleRate - rate) > 1e-6 * rate
+                % The record describes the file, and the file's tables were
+                % measured at the engine's MeasurementSampleRate.
                 stimgen.util.vprintf(0, 1, ...
                     ['The adapter now runs at %g Hz but the tables were measured at %g Hz; ' ...
-                     'recording the adapter''s rate.'], rate, eng.MeasurementSampleRate);
+                     'recording the rate they were measured at.'], rate, eng.MeasurementSampleRate);
+                rate = eng.MeasurementSampleRate;
             end
             if rate <= 0, rate = eng.MeasurementSampleRate; end
 
@@ -1465,6 +1480,17 @@ classdef Batch < handle
                          'another session changed the folder. Reopen it.'], diskRevision, obj.Revision);
                 else
                     histFile = fullfile(histFolder, sprintf('calibration_batch.r%06d.json', diskRevision));
+                    % A history file of this number that differs from the
+                    % manifest being replaced means the folder was restored
+                    % by hand to an older revision and has moved on again:
+                    % the manifest is kept under a name of its own rather
+                    % than dropped because the number is taken.
+                    if isfile(histFile) && stimgen.util.file_checksum(histFile) ...
+                            ~= stimgen.util.file_checksum(obj.ManifestFile)
+                        histFile = fullfile(histFolder, sprintf( ...
+                            'calibration_batch.r%06d.%s.json', diskRevision, ...
+                            extractBefore(obj.new_id_() + "00000000", 9)));
+                    end
                     if ~isfile(histFile)
                         tmp = fullfile(partialFolder, "." + obj.new_id_() + ".tmp");
                         copyfile(obj.ManifestFile, tmp);
