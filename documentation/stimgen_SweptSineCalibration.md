@@ -84,12 +84,13 @@ eng.calibrate_swept_sine(2);
 
 ### 4. From GUI
 
-The `stimgen.CalibrationGui` includes:
-- **Swept Sine Duration (ms)** — default 1000 ms (converted to seconds before
+`stimgen.calibration.CalibrationGui` has a **Calibrate Swept Sine** button. It opens a
+dialog with:
+- **Sweep Duration (ms)** — default 1000 ms (converted to seconds before
   it reaches `Engine.calibrate_swept_sine`, which still takes seconds)
-- **Swept Sine Freqs (Hz)** — default empty (auto: 50-point log across the swept band,
+- **Analysis Frequencies (Hz)** — default empty (auto: 50-point log across the swept band,
   100 Hz to `min(0.95·Nyquist, 20 kHz)`)
-- **Calibrate Swept Sine** — button to run the measurement
+- **Number of Averages** — default 4
 
 All three calibration methods (reference → tones, clicks, swept sine) can be run independently and combined in the same `.esgc` file. The GUI plots all available calibration curves overlaid.
 
@@ -274,7 +275,9 @@ Uses MATLAB `makima` spline interpolation (shape-preserving, no overshoot) over 
 - **Reduce ExcitationVoltage** — avoid amplifier/driver saturation
 - **Check acoustic environment** — room reflections or loudspeaker nonlinearity
 - **Increase start frequency** (e.g., 200 Hz instead of 100 Hz) if low-frequency clipping
-- Check `metrics.clipping_headroom`; `thd_db` is not available for swept sine
+- Check `metrics.clipping_headroom` (worst case over the repeats) and `metrics.thd_db`,
+  which the swept sine does report, with `h2_db`, `h3_db` and the per-frequency
+  `metrics.harmonics`
 
 ### Comparison with tone sweep shows discrepancies
 

@@ -89,7 +89,7 @@ The result is stored as `background` in the calibration and saved with it, so a 
 
 Click **Calibrate Tones**. A dialog will ask for:
 
-- **Frequency vector** — the frequencies to sweep (e.g. `logspace(2, 4, 50)` for 50 points from 100 Hz to 10 kHz). Leave blank for the default 50-point log sweep to Nyquist.
+- **Frequency vector** — the frequencies to sweep (e.g. `logspace(2, 4, 50)` for 50 points from 100 Hz to 10 kHz). Leave blank for the default: 50 log-spaced points from 100 Hz to 51.2 kHz, less those at or above half the sample rate (44 points to 23.9 kHz at 48 kHz; 49 points to 45.1 kHz at 97 656.25 Hz; all 50 at 195 312.5 Hz, where the sweep stops at 51.2 kHz, well short of Nyquist). A frequency you enter at or above half the sample rate is dropped with a log line: it cannot be produced.
 - **Repeat count** — how many measurements to average per frequency (default 1; use 3–5 for noisy environments).
 
 The sweep runs automatically. Progress is shown in the MATLAB command window. A transfer curve appears on the right plot when complete.
@@ -117,7 +117,7 @@ These are not required for basic tone delivery but improve accuracy for speciali
 - **Test Clicks** — the click counterpart of Test Tones, and worth running for the same reason: clicks are played at the drive voltages the click table asks for and the peak levels that come back are compared to the levels requested. Defaults probe midway between the calibrated durations, at three levels. Short durations at low levels are the first to fall below the SNR floor, and are reported as excluded rather than failed. Stored as `clickTest`. Enabled once a click calibration exists and hardware is attached.
 - **Calibrate Swept Sine** — broadband transfer function measurement. Dialog collects chirp duration and repeat count.
 - **Design Filter** — designs an equalization FIR filter from the tone LUT, or from the swept sine LUT if no tone calibration exists. Requires one of those two calibrations to have already completed. A dialog collects the design options (filter length, design method, interpolation, smoothing, correction limit, band — see [Reference: Filter Design Options](#reference-filter-design-options)), and the result opens in `fvtool`.
-- **Test Filter** — verifies the equalizer empirically, matched to what the filter was designed from. A filter designed from the tone table is tested with actual discrete tones (the same run as Test Tones): tones are played at the drive voltages the lookup table asks for and the levels that come back are compared to the levels requested, stored as `toneTest`. A swept sine design is tested with the sweep: played raw and again through the filter, reporting the ripple of the equalized response against the speaker's own, stored as `filterTest`. Enabled once a filter exists and hardware is attached.
+- **Test Filter** — verifies the equalizer empirically, whichever table it was designed from: a swept sine is played raw and again through the filter (`Engine.test_filter`), and the ripple of the equalized response is reported against the speaker's own and stored as `filterTest`. It does not play discrete tones; that is Test Tones, which checks the tone table and is stored as `toneTest`. A redesign removes `filterTest`, since that record described the previous filter. Enabled once a filter exists and hardware is attached.
 
 **Test Tones** (Step 6 above) follows Tone Lookup From Swept Sine, so after switching a rig to the swept sine table, re-run it: the table serving tone lookups has changed, and it is the one that now has to be right.
 
@@ -346,7 +346,8 @@ Run it against the levels you intend to use: `r.bands.snr_at_normative_db` is th
 ### Step 5 — Calibrate Tones
 
 ```matlab
-% Default: 50-point log sweep from 100 Hz to Nyquist, 1 pass:
+% Default: 50 log-spaced points from 100 Hz to 51.2 kHz, less those at or
+% above Fs/2 (44 points to 23.9 kHz at 48 kHz), 1 pass:
 eng.calibrate_tones();
 
 % Custom frequency vector, 3 passes (measurements averaged per point):

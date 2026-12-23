@@ -353,8 +353,10 @@ Every entry in the catalog is.
 ### Parameter grouping
 
 Each `propMeta` entry may also declare `group` (`'Waveform'` | `'Level'` |
-`'Timing'` | `'Background'` | `'Variant'`, default `'Waveform'`; a name not on
-that list is not shown at all) and `order` (a numeric sort
+`'Timing'` | `'Background'` | `'Variant'`, default `'Waveform'`; any other name
+is a *custom group* and gets a section of its own, placed after `Waveform` in the order
+`propMeta` first names it, so a misspelt canonical name shows up as an extra section
+rather than disappearing) and `order` (a numeric sort
 key within that group, default last-and-by-declaration-order).
 `stimgen.StimType.group_prop_meta(meta)` buckets a `propMeta()` struct into
 `{groupName, propNames}` sections in that fixed group order; `create_gui`

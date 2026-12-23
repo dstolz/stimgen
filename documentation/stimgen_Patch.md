@@ -195,7 +195,9 @@ given render.
 
 `PowerCompensate` (per connection, `AM` only) multiplies by `sqrt(1/(Depth²/2+1))`,
 equalizing total power across modulation depths so that changing depth does not change
-loudness. This is the Viemeister correction that `stimgen.AMnoise` applies.
+loudness (the Viemeister correction). `stimgen.AMnoise` no longer has an option of that name:
+it rms-normalizes the modulated waveform before calibration, which holds the delivered rms
+constant across depths by itself.
 
 Several connections into the same parameter compose in graph order.
 

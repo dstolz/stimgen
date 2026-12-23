@@ -369,7 +369,7 @@
     "BtnTestTones": "Step 3: Verify tone table. Play at table voltages, compare returned vs requested levels. Tests midway between calibrated frequencies (interpolation test).",
     "BtnTestClicks": "Verify click table. Play at table voltages, compare returned vs requested peak levels. Tests midway between calibrated durations.",
     "BtnFilter": "Step 4 (optional): Design equalization filter. Opens in fvtool.",
-    "BtnTestFilter": "Step 5 (optional): Empirically verify designed filter. Tone design tested with discrete tones; swept sine tested with sweep + filtered sweep.",
+    "BtnTestFilter": "Step 5 (optional): Empirically verify the designed filter, whichever table it was designed from: a sweep is played raw and again through the filter, and the ripple of the two is compared.",
     "BtnCopyFilter": "Copy FIR coefficients to clipboard (one per line, full precision) for RPvds, spreadsheet, or other use. Realization rate in status bar.",
     "FilterLevelReference": "Output level for 1 V RMS white-noise input at unity gain after filter. Scale factor (x) for Normative Value. Hardware gain = 10^((level−Normative Value)/20) × scale. Recomputed per filter design. Anchor hardware to scale OR to this level, never both — the two are one correction.",
     "BtnDelay": "Measure conduction delay standalone via embedded click. Reports air path at 343 m/s. No reference or calibration table needed. Not consumed by subsequent measurements.",
