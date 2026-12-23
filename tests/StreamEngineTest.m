@@ -404,6 +404,39 @@ classdef StreamEngineTest < matlab.unittest.TestCase
             eng.close();
         end
 
+        function silenceBeforeTheGateClosesIsNotASecondGap(testCase)
+            % A converter goes on running between the engine reading its
+            % counts and closing its gate. The silence it emits in that
+            % interval belongs to the gap being handled: counted as part of
+            % it, and not seen by the next tick as an underrun of its own,
+            % which would cut the segment just started -- one stall logged as
+            % two gaps, and MaxUnderruns used up twice as fast.
+            out = DriftingStreamingOutput();
+            eng = make_engine_("tone", PlannedDuration = 1.0, Output = out);
+            testCase.listen_(eng, "Gap");
+            eng.start();
+            play_to_(eng, out, 5000);
+            s0 = out.status();
+            lead = s0.WriteIndex - s0.PlayIndex;
+            stall = 24000;                          % 0.5 s
+            drift = 200;
+            out.inject_stall(stall / testCase.Fs);
+            out.DriftSamples = drift;               % passes after the tick's status read
+            eng.tick();
+            out.DriftSamples = 0;
+            step_(eng, out, 480);
+            step_(eng, out, 480);
+
+            testCase.verifyEqual(testCase.Log, "Gap");
+            rec = eng.record();
+            testCase.verifyEqual(numel(rec.Gaps), 1);
+            testCase.verifyEqual(rec.Gaps(1).SilenceSamples, stall - lead + drift);
+            testCase.verifyEqual(eng.progress().Underruns, 1);
+            testCase.verifyEqual(rec.Segments.Reason, ["start"; "underrun"]);
+            testCase.verifyEqual(eng.State, "Running");
+            eng.close();
+        end
+
         function tooManyUnderrunsFault(testCase)
             [eng, out] = make_engine_("tone", PlannedDuration = 1.0, MaxUnderruns = 1);
             eng.start();

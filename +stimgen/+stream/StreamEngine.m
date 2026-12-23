@@ -713,8 +713,10 @@ classdef StreamEngine < handle
             o = obj.opts_;
             active = s.PlayedSamples - obj.baseline_;
             obj.nGaps_ = obj.nGaps_ + 1;
+            nRows = numel(obj.gaps_);
             obj.append_row_("gaps_", "Gaps", struct('AtPlayedSamples', active, ...
                 'SilenceSamples', du, 'DetectedMono', obj.clock_()));
+            rowKept = numel(obj.gaps_) > nRows;      % not dropped by MaxRecordRows
             obj.add_event_("Gap", sprintf('%d silent samples at %d', du, active));
             obj.notify_("Gap", struct('AtPlayedSamples', active, 'SilenceSamples', du, 'Count', obj.nGaps_));
             if obj.State ~= "Running", return; end
@@ -730,13 +732,37 @@ classdef StreamEngine < handle
             % the ring (arm clears the latch), start a segment with an onset ramp.
             obj.output_.gate(false, 0);
             obj.output_.halt();
+            % The counts as they stand now that the output has stopped, not as
+            % they stood in the snapshot this tick began with. The output went
+            % on emitting, and counting, silence between that snapshot and the
+            % gate closing just above; left at the snapshot, the next tick
+            % would read those samples as a NEW underrun and cut the segment
+            % started below -- a false gap in the record, an unramped gate on
+            % sound that was playing normally, and MaxUnderruns used up twice
+            % as fast. That silence belongs to this gap, so its row gets it.
+            played = s.PlayedSamples;
+            try
+                sNow = obj.output_.status();
+            catch
+                sNow = [];
+            end
+            if ~isempty(sNow) && sNow.Connected
+                extra = sNow.UnderrunSamples - s.UnderrunSamples;
+                if extra > 0
+                    obj.lastUnderrun_ = sNow.UnderrunSamples;
+                    if rowKept
+                        obj.gaps_(end).SilenceSamples = obj.gaps_(end).SilenceSamples + extra;
+                    end
+                end
+                played = max(played, sNow.PlayedSamples);
+            end
             obj.output_.arm();
-            delivered = min(s.PlayedSamples - obj.segStartPlayed_, obj.gen_.Generated);
+            delivered = min(played - obj.segStartPlayed_, obj.gen_.Generated);
             obj.gen_.end_segment(delivered, "underrun", NaN);
             obj.segOpen_ = false;
             obj.pending_ = zeros(0, 1);
-            obj.begin_new_segment_("underrun", s.PlayedSamples);
-            obj.prevPlayedTick_ = s.PlayedSamples;
+            obj.begin_new_segment_("underrun", played);
+            obj.prevPlayedTick_ = played;
         end
 
         function finish_completed_(obj, s, gateRampStart)
