@@ -56,6 +56,9 @@ function results = test_clicks(obj, durs, levels, options)
 %   RepeatCount - measurements averaged per point (default: 2)
 %   ToleranceDb - absolute level error at or below which the test is
 %                 reported passed (default: 3)
+%   RecordDuration - length of each record in seconds (default 0.05), as
+%                 for calibrate_clicks: raise it for a rig whose round-trip
+%                 latency carries the click past the end of the record
 %   MinSnrDb    - SNR below which a point is treated as unreliable and
 %                 excluded from the verdict (default: 10)
 %
@@ -75,7 +78,8 @@ function results = test_clicks(obj, durs, levels, options)
 %     clipping               - response clipped at this point
 %     extrapolated           - (D,1) duration outside the LUT's span
 %     tested                 - point was played and measured
-%     reliable               - tested, in SNR, and unclipped: the verdict set
+%     reliable               - tested and above the SNR floor: the verdict
+%                              set. Clipped points stay in it (see clipping)
 %     max_abs_error_db, rms_error_db, bias_db - over the reliable set
 %     level_bias_db          - (1,L) mean error at each requested level
 %     level_max_abs_error_db - (1,L) worst error at each requested level
@@ -106,6 +110,8 @@ arguments
     options.RepeatCount (1,1) double {mustBeInteger, mustBePositive, mustBeFinite} = 2
     options.ToleranceDb (1,1) double {mustBePositive, mustBeFinite} = 3
     options.MinSnrDb    (1,1) double {mustBeFinite} = 10
+    options.RecordDuration (1,1) double {mustBeFinite, ...
+        mustBeGreaterThan(options.RecordDuration, 0.02)} = 0.05
 end
 
 % At most this many default test points, so a 20-point LUT does not turn into
@@ -196,7 +202,8 @@ end
 % rates, so assigning Fs to an already-listening object would fail
 % update_signal until the first real duration lands.
 so = stimgen.ClickTrain('Fs', fs, 'ClickDuration', durs(1), ...
-    'Duration', 0.05, 'Rate', 1, 'WindowFcn', "", 'OnsetDelay', 0.01);
+    'Duration', options.RecordDuration, 'Rate', min(1, 1 / (2 * options.RecordDuration)), ...
+    'WindowFcn', "", 'OnsetDelay', 0.01);
 
 nReps = options.RepeatCount;
 

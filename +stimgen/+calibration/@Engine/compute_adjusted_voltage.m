@@ -73,7 +73,7 @@ z = d.voltage;
 % regenerates every variant through here. The latch re-arms whenever
 % CalibrationData changes (see Engine's set.CalibrationData).
 outside = value(:) < min(x) | value(:) > max(x);
-if any(outside) && ~obj.extrapolation_warned_(lutType)
+if any(outside) && ~isscalar(x) && ~obj.extrapolation_warned_(lutType)
     if lutType == "click"
         span = sprintf('%.4g-%.4g us', min(x) * 1e6, max(x) * 1e6);
         asked = sprintf('%.4g us', value(find(outside, 1)) * 1e6);
@@ -87,7 +87,26 @@ if any(outside) && ~obj.extrapolation_warned_(lutType)
          'range you play. (Reported once per table.)'], asked, lutType, span);
 end
 
-n = makima(x, z, value);  % normative voltage at requested parameter
+if isscalar(x)
+    % One row says what the rig does at one point and nothing about any
+    % other, and makima cannot interpolate it at all: a one-frequency or
+    % one-duration sweep used to commit a table that then failed every
+    % lookup, its own point included.
+    if any(abs(value(:) - x) > 1e-9 * max(abs(x), 1))
+        if lutType == "click"
+            have = sprintf('%.4g us', x * 1e6);
+        else
+            have = sprintf('%.6g Hz', x);
+        end
+        error('stimgen:calibration:Engine:singlePointTable', ...
+            ['The "%s" table holds one point (%s), so it gives a voltage there and ' ...
+             'nowhere else. Calibrate at least two points to look up any other.'], ...
+            lutType, have);
+    end
+    n = z .* ones(size(value));
+else
+    n = makima(x, z, value);  % normative voltage at requested parameter
+end
 v = n .* 10 .^ ((level - stimgen.calibration.Engine.lut_normative_db(d, obj.NormativeValue)) ./ 20);
 
 end

@@ -302,12 +302,56 @@ classdef CalibrationEngineTest < matlab.unittest.TestCase
                 'A clean click was excluded from the verdict as below the SNR floor.');
 
             % The same sweep with the speaker (all but) disconnected records
-            % noise alone, and has to score as noise.
+            % noise alone. Its peak used to be stored as the click's level;
+            % the sweep now refuses, and commits nothing.
             quiet = SimRigAdapter('MidbandPaPerV', 1e-9);
             engQuiet = stimgen.calibration.Engine(quiet);
-            engQuiet.calibrate_clicks([1e-4 2e-4 4e-4], 1);
-            snrQuiet = engQuiet.CalibrationData.click.metrics.snr_db;
-            testCase.verifyLessThan(max(snrQuiet), 10);
+            testCase.verifyError(@() engQuiet.calibrate_clicks([1e-4 2e-4 4e-4], 1), ...
+                'stimgen:calibration:Engine:noClickResponse');
+            testCase.verifyFalse(engQuiet.IsCalibrated);
+
+            % So does a rig whose latency carries the click past the end of
+            % the record -- until the record is made long enough to hold it.
+            slow = SimRigAdapter('DelaySeconds', 0.06);
+            engSlow = stimgen.calibration.Engine(slow);
+            testCase.verifyError(@() engSlow.calibrate_clicks([1e-4 2e-4 4e-4], 1), ...
+                'stimgen:calibration:Engine:noClickResponse');
+            engSlow.calibrate_clicks([1e-4 2e-4 4e-4], 1, RecordDuration=0.2);
+            testCase.verifyGreaterThan(min(engSlow.CalibrationData.click.metrics.snr_db), 20);
+        end
+
+        function sweepsRefuseWhatTheyCannotMeasure(testCase)
+            % A tone at or above Fs/2 is an alias, not a table point; a
+            % drive above the output ceiling is a clipped one; a table of
+            % one point answers at that point and nowhere else.
+            rig = SimRigAdapter();
+            eng = stimgen.calibration.Engine(rig);
+            fs  = eng.Fs;
+
+            eng.calibrate_tones([1000 2000 fs/2 30000], 1);
+            testCase.verifyEqual(eng.CalibrationData.tone.frequency, [1000; 2000]);
+            testCase.verifyError(@() eng.calibrate_tones([fs/2 40000], 1), ...
+                'stimgen:calibration:Engine:noUsableFrequencies');
+
+            % Each table says what it was solved on and when.
+            t = eng.CalibrationData.tone;
+            testCase.verifyEqual(t.mic_sensitivity, eng.MicSensitivity);
+            testCase.verifyFalse(t.mic_sensitivity_known);
+            testCase.verifyClass(t.measured_on, 'datetime');
+
+            one = stimgen.calibration.Engine(SimRigAdapter());
+            one.calibrate_tones(1000, 1);
+            v = one.CalibrationData.tone.voltage;
+            testCase.verifyEqual(one.compute_adjusted_voltage("tone", 1000, one.NormativeValue), ...
+                v, 'RelTol', 1e-12);
+            testCase.verifyError(@() one.compute_adjusted_voltage("tone", 2000, 60), ...
+                'stimgen:calibration:Engine:singlePointTable');
+
+            hot = stimgen.calibration.Engine(SimRigAdapter());
+            hot.set_configuration(ExcitationVoltage=20);     % MaxOutputVoltage is 10
+            testCase.verifyError(@() hot.calibrate_tones([1000 2000], 1), ...
+                'stimgen:calibration:Engine:excitationAboveCeiling');
+            testCase.verifyFalse(hot.IsCalibrated);
         end
 
         function repeatedCapturesOfANoisyToneDoNotCancel(testCase)

@@ -54,9 +54,29 @@ obj.assert_adapter_();
 obj.reset_cancel_();
 fs = obj.Fs;
 
-if isempty(freqs)
+usedDefault = isempty(freqs);
+if usedDefault
     freqs = 100 .* 2.^(linspace(0, 9, 50));
-    freqs(freqs > fs * 0.5) = [];
+end
+
+% A tone at or above Fs/2 cannot be produced: the samples describe its alias,
+% and the reading taken "at" the frequency asked for is of whatever sits in
+% that bin. The default list was always trimmed; a list handed in was played
+% as given and its points stored, which also widened the table's apparent
+% span, so a lookup there raised no extrapolation warning either.
+unusable = ~(freqs > 0) | ~isfinite(freqs) | freqs >= fs * 0.5;
+if any(unusable)
+    if ~usedDefault
+        stimgen.util.vprintf(0, 1, ...
+            ['Tone calibration: dropped %d frequency(ies) outside 0 < f < Fs/2 ' ...
+             '(%g Hz), which cannot be produced at this rate: %s'], ...
+            nnz(unusable), fs * 0.5, mat2str(freqs(unusable), 6));
+    end
+    freqs = freqs(~unusable);
+end
+if isempty(freqs)
+    error('stimgen:calibration:Engine:noUsableFrequencies', ...
+        'No tone calibration frequency lies below Fs/2 (%g Hz).', fs * 0.5);
 end
 
 % One table row per frequency, in ascending order. compute_adjusted_voltage
@@ -109,6 +129,7 @@ axisMeta = {'XLabel', "frequency (Hz)", 'XScale', "log", 'XFactor', 1};
 % this value and every point is solved from it; a change made meanwhile
 % applies to the next sweep.
 excV = obj.ExcitationVoltage;
+obj.check_sweep_start_("tone", excV);
 
 obj.begin_run_();
 obj.emit_live_("tone", "start", 'Table', tone_data, 'Total', n, ...
@@ -274,6 +295,9 @@ cd_out.tone = struct( ...
     'spl_db',      tone_data.spl_db(:), ...
     'voltage',     tone_data.voltage(:), ...
     'normative_db', obj.NormativeValue, ...
+    'mic_sensitivity', obj.MicSensitivity, ...
+    'mic_sensitivity_known', obj.MicSensitivityKnown, ...
+    'measured_on', datetime('now'), ...
     'burst_duration', burstDur, ...
     'gap_duration',   gapDur, ...
     'conduction_delay_s',    conductionDelayS, ...
@@ -293,6 +317,7 @@ cd_out = obj.drop_stale_dependents_(cd_out, "tone");
 obj.CalibrationData = cd_out;
 obj.CalibrationTimestamp = datetime('now');
 obj.stamp_measurement_();
+obj.report_sweep_clipping_("tone", toneHeadroom);
 
 tone_data.sd_db = obj.level_sd_db_(toneMeasAll);
 obj.emit_live_("tone", "done", 'Table', tone_data, ...

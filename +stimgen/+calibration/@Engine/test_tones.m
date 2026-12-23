@@ -74,7 +74,8 @@ function results = test_tones(obj, freqs, levels, options)
 %     clipping              - response clipped at this point
 %     extrapolated          - (F,1) frequency outside the LUT's span
 %     tested                - point was played and measured
-%     reliable              - tested, in SNR, and unclipped: the verdict set
+%     reliable              - tested and above the SNR floor: the verdict set.
+%                             Clipped points stay in it (see clipping)
 %     max_abs_error_db, rms_error_db, bias_db - over the reliable set
 %     level_bias_db         - (1,L) mean error at each requested level
 %     level_max_abs_error_db- (1,L) worst error at each requested level

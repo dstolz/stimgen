@@ -362,7 +362,7 @@ classdef Engine < handle
         results = measure_background(obj, duration, repeatCount, options) % Capture and characterize the background with nothing presented.
         capture = play_and_capture(obj, signal, options) % Play an arbitrary waveform and return the microphone record aligned to it.
         calibrate_tones(obj, freqs, repeatCount, options) % Build tone calibration LUT.
-        calibrate_clicks(obj, durs, repeatCount) % Build click calibration LUT.
+        calibrate_clicks(obj, durs, repeatCount, options) % Build click calibration LUT.
         calibrate_swept_sine(obj, duration, freqs, repeatCount, tailDuration) % Run swept-sine calibration.
         design_filter(obj, source, options) % Design equalization filter from a frequency LUT.
         results = test_filter(obj, options) % Verify the designed filter flattens the measured response.
@@ -725,6 +725,8 @@ classdef Engine < handle
         [spl_db, voltage] = compute_spl_voltage_(obj, measurement, mode, excitationV) % Convert measurement to SPL and normative voltage.
         [noiseFloorDb, snrDb] = estimate_noise_snr_(obj, y, fs, toneFreq) % Estimate noise floor and SNR.
         snrDb = click_snr_(obj, excitation, response) % A click's peak over the peak of its record's noise.
+        check_sweep_start_(obj, what, excV) % Refuse a drive above the ceiling; say when the mic sensitivity is unmeasured.
+        report_sweep_clipping_(obj, what, h) % Log a committed sweep's clipping flags.
         results = analyze_background_(obj, records, fs, options) % Reduce silent records to the background analysis.
         [thdDb, h2Db, h3Db] = estimate_harmonics_(obj, y, fs, fundamentalFreq) % Estimate THD and harmonic levels.
         A = analyze_sweep_response_(obj, x, y, fs, sweep) % Full swept-sine analysis from one deconvolution.

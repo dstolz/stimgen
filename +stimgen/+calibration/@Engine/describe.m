@@ -273,6 +273,13 @@ if isfield(m, 'clipping_headroom')
         out(end+1,1) = field_("  Input headroom", sprintf('%.1f dB below full scale', ...
             h.responseHeadroomDb));
     end
+    % The drive, as well as what came back: an excitation above the output
+    % ceiling was flagged in the file and shown nowhere.
+    if isfield(h, 'excitationClippingLikely') && any(h.excitationClippingLikely)
+        out(end+1,1) = field_("  Output headroom", sprintf( ...
+            'EXCITATION ABOVE THE CEILING -- peak %.4g V against %.4g V', ...
+            h.excitationPeakV, h.assumedFullScaleV));
+    end
 end
 end
 

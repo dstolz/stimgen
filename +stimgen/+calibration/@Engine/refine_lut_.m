@@ -100,6 +100,17 @@ iterations = struct('max_abs_error_db', {}, 'rms_error_db', {}, ...
 converged = false;
 lastTest  = [];
 
+% The best table tested so far, with the test record that verified it. A
+% correction is a model step, and a pass can leave the table worse than it
+% found it; if the run ends without converging, the table kept is the one
+% whose own test scored best, not simply the last one corrected.
+bestErr  = Inf;
+bestData = [];
+bestIt   = 0;
+bestTest = [];
+nClipped = 0;     % points left alone because their test recording clipped
+nCeiling = 0;     % corrections refused because they would pass the output ceiling
+
 try
     for it = 1:options.MaxIterations
         if which == "tone"
@@ -116,6 +127,12 @@ try
             tx = r.duration(:);
         end
         lastTest = r;
+        if isfinite(r.max_abs_error_db) && r.max_abs_error_db < bestErr
+            bestErr  = r.max_abs_error_db;
+            bestData = obj.CalibrationData;   % the table as tested, and its test record
+            bestIt   = it;
+            bestTest = r;
+        end
 
         iterations(it).max_abs_error_db = r.max_abs_error_db;
         iterations(it).rms_error_db     = r.rms_error_db;
@@ -147,6 +164,21 @@ try
         e   = r.error_db(:, 1);
         rel = r.reliable(:, 1) & isfinite(e);
 
+        % A point whose test recording clipped reads LOW, and that error is
+        % the recording's, not the table's. It stays in the test's verdict
+        % (a level the rig cannot deliver cleanly is not delivered), but
+        % correcting from it would raise the drive, clip harder, read low
+        % again, and raise it further on every pass.
+        clipped = rel & logical(r.clipping(:, 1));
+        if any(clipped)
+            nClipped = max(nClipped, nnz(clipped));
+            stimgen.util.vprintf(0, 1, ...
+                ['Refinement pass %d: %d point(s) clipped in the test recording and ' ...
+                 'were not corrected. A clipped recording reads low; lower the level ' ...
+                 'or the microphone gain rather than raise the drive.'], it, nnz(clipped));
+            rel = rel & ~clipped;
+        end
+
         corr = -e;
         clamped = rel & abs(corr) > options.MaxCorrectionDb;
         if any(clamped)
@@ -163,6 +195,15 @@ try
 
         d = obj.CalibrationData.(lutField);
         nCorrected = 0;
+        % A correction that takes a point's drive past the output ceiling
+        % makes the point unplayable at this level: the next pass would skip
+        % it, and could then report the table converged with that point
+        % changed and never tested. Such a correction is not made; the point
+        % stays as it was tested and goes on counting against the verdict.
+        ceilV    = obj.output_ceiling_();
+        levelGain = 10 .^ ((level - stimgen.calibration.Engine.lut_normative_db( ...
+            d, obj.NormativeValue)) / 20);
+        refused  = false(size(rel));
         for k = 1:numel(tx)
             if ~rel(k) || corr(k) == 0
                 continue
@@ -179,6 +220,10 @@ try
                 continue
             end
             g = 10 .^ (corr(k) / 20);
+            if any(d.voltage(ii) .* g .* levelGain > ceilV)
+                refused(k) = true;
+                continue
+            end
             d.voltage(ii)     = d.voltage(ii) .* g;
             % spl_db and measurement follow so the table still satisfies
             % compute_spl_voltage_: after the correction they are the model's
@@ -199,9 +244,16 @@ try
             nCorrected = nCorrected + numel(ii);
         end
         obj.CalibrationData.(lutField) = d;
+        if any(refused)
+            nCeiling = max(nCeiling, nnz(refused));
+            stimgen.util.vprintf(0, 1, ...
+                ['Refinement pass %d: %d correction(s) would take the drive past the ' ...
+                 '%.4g V output ceiling at %g dB and were not made. Those points ' ...
+                 'cannot reach this level on this rig.'], it, nnz(refused), ceilV, level);
+        end
 
         iterations(it).n_corrected       = nCorrected;
-        iterations(it).max_correction_db = max([abs(corr(rel)); 0]);
+        iterations(it).max_correction_db = max([abs(corr(rel & ~refused)); 0]);
 
         stimgen.util.vprintf(1, ...
             'Refinement pass %d: corrected %d point(s), largest correction %.2f dB', ...
@@ -215,6 +267,21 @@ catch ME
     rethrow(ME);
 end
 
+% Not converged, and an earlier pass tested better than the last one: keep
+% that pass's table. Its snapshot was taken straight after its test, so the
+% table and the test record that stand are a matched pair.
+keptIt = numel(iterations);
+if ~converged && bestIt > 0 && bestIt < numel(iterations) ...
+        && isfinite(lastTest.max_abs_error_db) && bestErr < lastTest.max_abs_error_db
+    obj.CalibrationData = bestData;
+    stimgen.util.vprintf(0, 1, ...
+        ['Refinement of the "%s" table did not converge, and its last pass tested ' ...
+         'worse (%.2f dB) than pass %d (%.2f dB): the table of pass %d is kept.'], ...
+        lutField, lastTest.max_abs_error_db, bestIt, bestErr, bestIt);
+    lastTest = bestTest;
+    keptIt   = bestIt;
+end
+
 results = struct;
 results.lut_source        = lutField;
 results.level_db          = level;
@@ -226,7 +293,10 @@ results.max_correction_db = options.MaxCorrectionDb;
 results.iterations        = iterations(:);
 results.n_iterations      = numel(iterations);
 results.initial_max_abs_error_db = iterations(1).max_abs_error_db;
-results.final_max_abs_error_db   = iterations(end).max_abs_error_db;
+results.final_max_abs_error_db   = iterations(keptIt).max_abs_error_db;
+results.kept_iteration    = keptIt;          % the pass whose table was kept
+results.n_clipped         = nClipped;        % left uncorrected: test recording clipped
+results.n_ceiling_limited = nCeiling;        % left uncorrected: over the output ceiling
 results.n_unreliable      = nnz(~lastTest.reliable(:, 1));
 results.converged         = converged;
 results.refinedOn         = datetime('now');
