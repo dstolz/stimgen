@@ -46,7 +46,6 @@ function [f, vrms, noiseBw, floorVrms] = spectrum_vrms_(y, fs, nBins, spec)
 % bin holds more FFT bins the higher it is, so the median of the thinned
 % curve rises with frequency (1 to 6 dB above the true floor in simulation).
 % The floor line is drawn from this instead.
-floorVrms = NaN;
 
 arguments
     y
@@ -55,6 +54,8 @@ arguments
     spec (1,1) stimgen.calibration.SpectralOptions = ...
         stimgen.calibration.SpectralOptions()
 end
+
+floorVrms = NaN;
 
 n = numel(y);
 WELCH_THRESHOLD = 2^15;

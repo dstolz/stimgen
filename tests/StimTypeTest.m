@@ -543,8 +543,6 @@ classdef StimTypeTest < matlab.unittest.TestCase
             testCase.verifyNumElements(e, round(0.5 * fs));
             k = round(fs / 7 * 3);                       % three periods on
             n = 1:2000;
-            ph = @(i) mod((i - 1) / fs * 7, 1);
-            testCase.verifyEqual(ph(n + k), ph(n), 'AbsTol', 1e-3);
             testCase.verifyEqual(e(n + k), e(n), 'AbsTol', 0.02 * max(e));
             testCase.verifyGreaterThan(max(e(end - 3000:end)), 0.5 * max(e));
 
