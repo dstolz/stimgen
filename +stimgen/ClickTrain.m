@@ -23,6 +23,11 @@ classdef ClickTrain < stimgen.StimType
     
     properties (Dependent)
         ClickInterval
+        % The repetition rate the train is generated at, in Hz. The click
+        % period is a whole number of samples (round(Fs/Rate)), so Rate is
+        % met exactly only when Fs/Rate is an integer: 1000 Hz at
+        % 97656.25 Hz is a 98-sample period, 996.49 Hz.
+        RealizedRate
     end
 
     
@@ -51,6 +56,11 @@ classdef ClickTrain < stimgen.StimType
         function ci = get.ClickInterval(obj)
             ci = 1/obj.Rate;
         end
+
+        function r = get.RealizedRate(obj)
+            fsValue = double(obj.Fs);
+            r = fsValue ./ max(round(fsValue .* (1 ./ double(obj.Rate))), 1);
+        end
         
         function update_signal(obj)
             if ~obj.variantCycleActive_
@@ -74,13 +84,29 @@ classdef ClickTrain < stimgen.StimType
                 'Click duration is less than 1 sample at the current sampling rate');
             
             y = ones(1,round(fsValue*clickDuration));
-            
+            nClick = length(y);
             
             yoff = zeros(1,round(fsValue*p)-length(y));
             y = [y yoff];
+            nPeriod = length(y);
             
             yd = length(y)/fsValue;
             n = max(floor(d / yd),1);
+
+            % The count above is whole periods of the ROUNDED period. When
+            % the period rounds up -- or the division lands a hair under an
+            % integer -- it falls short of the periods Rate and Duration
+            % describe: 10 Hz for 1 s at 97656.25 Hz gave 9 clicks, 20 Hz
+            % for 200 ms gave 3, 10 Hz for 0.3 s at 48 kHz gave 2. Make up
+            % the difference, as far as whole clicks still fit before the
+            % end of Duration (the trailing silence of the last period is
+            % what gets cut below, not a click). Every click the old count
+            % produced stays on the sample it was on; where the period
+            % rounds down the old count already ran to the end, and is kept.
+            nOnset   = max(round(fsValue*onsetDelay-1/fsValue),0);
+            nNominal = floor(d * rate + 1e-9);
+            nFit     = floor((obj.N - nOnset - nClick) / nPeriod) + 1;
+            n = max(n, min(nNominal, nFit));
             
             if polarity == 0
                 x = -1;
@@ -98,7 +124,7 @@ classdef ClickTrain < stimgen.StimType
                 y = repmat(y,1,n);
             end
             
-            yon  = zeros(1,max(round(fsValue*onsetDelay-1/fsValue),0));
+            yon  = zeros(1,nOnset);
             y = [yon y];
             
             if ~truncateValue && obj.N > length(y)

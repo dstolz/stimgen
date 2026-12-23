@@ -289,6 +289,16 @@ Train of rectangular clicks at `Rate`, each `ClickDuration` long, filling `Durat
 | `OnsetDelay` | yes | seconds before the first click |
 | `Truncate` | yes | if false, zero-pads to `Duration` instead of cutting a partial train |
 | `ClickInterval` | — | read-only, `1/Rate` |
+| `RealizedRate` | — | read-only, Hz: the rate the train is generated at, `Fs/round(Fs/Rate)` |
+
+The click period is a whole number of samples, so the train runs at `RealizedRate`,
+which equals `Rate` only where `Fs/Rate` is an integer (1000 Hz at 97656.25 Hz is a
+98-sample period, 996.49 Hz). The train holds the whole periods `Rate` and `Duration`
+describe, as far as whole clicks fit before the end of `Duration`: 10 Hz for 1 s is
+10 clicks. Until this was corrected the count was taken from the rounded period, which
+lost the last click wherever the period rounded up (9 clicks for that train at
+97656.25 Hz, the class defaults); a train generated before then is one click shorter,
+with every other click on the same sample.
 
 Also read-only via the `Dependent` `ClickInterval`. Construction disables the
 inherited window (`ApplyWindow = false`, `WindowFcn = ""`) because clicks are
