@@ -244,6 +244,14 @@ classdef TORC < stimgen.components.Component
             y = obj.fit(y .* obj.expand(p.Amplitude, N), N);
         end
 
+        function info = render_info(obj)
+            % info = render_info(obj)
+            % LastRipples: the ripple set, carriers and phases of the last
+            % render. With Seed 0 the phases are drawn afresh each time and
+            % are recorded nowhere else.
+            info = obj.LastRipples;
+        end
+
         function [S, t, x] = dynamic_spectrum(obj, nTime)
             % [S, t, x] = dynamic_spectrum(obj)
             % [S, t, x] = dynamic_spectrum(obj, nTime)

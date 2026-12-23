@@ -202,7 +202,7 @@
     "EditGraph": "Open the patch editor: add components, connect one node's output to another's parameter, pick the output.",
     "CalibrationMode": "Filtered = spectrum equalized (best for broadband or mixed patches); Tone = no EQ, level at Anchor Freq; None = normalize only.",
     "AnchorFrequency": "Calibration reference frequency in Tone mode. 0 = the highest-frequency oscillator or sweep feeding the output, else the spectral centroid.",
-    "LevelReference": "Statistic Sound Level refers to: absmax (largest magnitude, right for tones), rms (noise and mixtures), peak (largest positive excursion).",
+    "LevelReference": "Statistic Sound Level refers to: absmax (largest magnitude, right for tones), rms (noise and mixtures), peak (largest excursion of either sign; the level is then a peak-equivalent one, dB peSPL).",
 
     "Constant_Value": "The constant level. Modulatable, so several modulators can be summed here before driving one parameter.",
 

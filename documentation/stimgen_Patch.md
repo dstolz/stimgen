@@ -219,6 +219,26 @@ A patch with no nodes, or no output node, renders silence rather than raising. E
 graph edit regenerates the signal through a property listener, and an intermediate state
 must not leave the object unusable.
 
+### What a render drew: `generation_record`
+
+Most components are functions of their parameters. Two draw something no parameter value
+says: a `NoiseSource` with `Seed = 0` takes a fresh token from the global random generator,
+and a `TORC` node with `Seed = 0` draws its carrier and ripple phases afresh. `update_signal`
+captures what each node drew, and `p.generation_record()` returns it with the base record:
+
+| Field | Meaning |
+|---|---|
+| `Generated`, `GeneratedVariantIndex` | Whether the fields below describe `Signal`, and the combination they were captured for. |
+| `OutputNode`, `LevelReference` | As set when the waveform was made. |
+| `Nodes.<Label>` | One entry per node that drew: its `Kind`, and for a `NoiseSource` the `Seed`, `NumSamples` and — for `Seed = 0` — the generator as it stood before the draw (`RngType`, `RngSeed`, `NormalTransform`, `RngState`); for a `TORC` node its `LastRipples`. |
+
+A `Seed = 0` token is drawn again with
+`s = RandStream(d.RngType, 'Seed', d.RngSeed, 'NormalTransform', d.NormalTransform); s.State = d.RngState; x = randn(s, 1, d.NumSamples);`
+(before the node's band-pass filter and amplitude). `StimPlayer` logs this record per
+presentation in `StimRecord`. The generator state is 625 32-bit words for the default
+generator, so a long run of `Seed = 0` noise patches makes a larger log; give the node a
+`Seed` to record one number instead.
+
 ---
 
 ## Level and calibration
@@ -229,14 +249,16 @@ declares constants and overrides the two methods:
 
 | Property | Values | Meaning |
 | --- | --- | --- |
-| `LevelReference` | `"absmax"` (default), `"rms"`, `"peak"` | What the waveform is normalized against. Use `"rms"` for noise-based patches. |
+| `LevelReference` | `"absmax"` (default), `"rms"`, `"peak"` | What the waveform is normalized against. Use `"rms"` for noise-based patches. `"absmax"` and `"peak"` both normalize by the largest excursion of either sign; they differ in what the level means (a `"peak"` patch is measured at its peak, in dB peSPL). |
 | `CalibrationMode` | `"Filtered"` (default), `"Tone"`, `"None"` | `Filtered` equalizes with the measured FIR; `Tone` does a scalar LUT lookup. |
 | `AnchorFrequency` | Hz, `0` = auto | The `Tone`-mode lookup frequency. |
 
-With `AnchorFrequency = 0`, the anchor is the highest-frequency `Oscillator` or `Sweep`
-that actually feeds the output node — for a modulated tone that is the carrier, not the
-modulator — falling back to the spectral centroid when the chain has no
-frequency-bearing node.
+With `AnchorFrequency = 0`, the anchor is the highest-frequency `Oscillator` or `Sweep` on the
+*audio path*: the output node itself, or a node patched into a `Mixer` input that is on it. A
+node that only modulates — one routed into another node's `Amplitude`, `Frequency` or any other
+parameter that is not a `Mixer` input — is not counted, whatever its frequency, so the 5 Hz
+`LFO` of an amplitude-modulated noise is not taken for its carrier. When the audio path has no
+frequency-bearing node (a noise or file patch) the anchor falls back to the spectral centroid.
 
 The level convention is the package's: a calibration table voltage is the peak of a sine,
 so an `absmax` or `peak` patch is scaled to that voltage and an `rms` patch to that
@@ -332,6 +354,10 @@ order and the nodes must exist before their parameters can be written.
 ---
 
 ## Adding a component
+
+A component whose `render` draws anything its parameters do not determine also overrides
+`render_info()` to return what it drew, as `NoiseSource` and `TORC` do; `Patch` collects it
+into `generation_record`.
 
 Drop a class into `+stimgen/+components/` deriving from
 `stimgen.components.Component`:

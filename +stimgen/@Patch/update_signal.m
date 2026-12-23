@@ -30,6 +30,7 @@ if ~isempty(nodes) && strlength(obj.OutputNode) > 0
 end
 if isempty(outIdx)
     obj.lastOutputs_ = {};
+    obj.renderRecord_ = [];
     obj.Signal       = zeros(1, obj.N);
     stimgen.util.vprintf(2, 'Patch: no output node; generating silence.');
     return
@@ -41,6 +42,8 @@ ctx = struct('Fs', double(obj.selected_value("Fs")), ...
 
 outputs  = cell(1, numel(nodes));
 resolved = cell(1, numel(nodes));
+drawn    = struct();      % per node: what its render drew beyond its parameters
+obj.renderRecord_ = [];   % nothing describes Signal until this render completes
 
 for i = obj.topo_order_()
     resolved{i} = obj.resolve_params_(i, ctx, outputs, resolved);
@@ -60,10 +63,21 @@ for i = obj.topo_order_()
     end
 
     outputs{i} = y;
+
+    info = obj.components_{i}.render_info();
+    if isstruct(info) && ~isempty(fieldnames(info))
+        info.Kind = string(nodes(i).Kind);
+        drawn.(char(nodes(i).Label)) = info;
+    end
 end
 
 obj.lastOutputs_ = outputs;   % kept so the editor can preview any node
 obj.Signal       = outputs{outIdx};
+
+% Captured here, with the waveform, for generation_record: a random token or
+% a set of random phases is known only at the moment it is drawn, and a
+% copy() of the patch gets fresh components that never rendered.
+obj.renderRecord_ = struct('VariantIndex', obj.variantActiveIdx_, 'Nodes', drawn);
 
 obj.apply_normalization;
 obj.apply_calibration;

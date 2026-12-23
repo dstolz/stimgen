@@ -43,7 +43,7 @@ through `obj.Patch` when the window closes.
 | `Esc` | Cancel an in-progress drag. |
 | **Add Node** | Add the palette selection at the first free slot. |
 | **Auto Layout** | Arrange nodes left to right by graph depth. |
-| **Preset ▾** | Replace the graph with a named preset, leaving level and timing alone. |
+| **Preset ▾** | Replace the graph with a named preset. The preset also brings its `LevelReference`, `ApplyWindow` and `WindowFcn` (a noise preset is `rms`-referenced, the click-train preset has no gate); the status line says what it set. Duration, Sound Level and calibration settings are left alone. |
 | **Revert** | Restore the graph, every parameter value, and the stimulus's level, timing, gating and calibration settings as of when the window opened. |
 
 Edits apply to the patch immediately — the preview would be useless otherwise — so
