@@ -32,6 +32,10 @@ try
 catch ME
     obj.variantActiveIdx_ = prevActiveIdx;
     obj.variantCycleActive_ = cycleWasActive;
+    % Whatever update_signal left behind belongs to the combination that
+    % failed, not to the index just restored: drop it rather than have it
+    % described, or played, as the previous combination's waveform.
+    obj.Signal = [];
     rethrow(ME)
 end
 

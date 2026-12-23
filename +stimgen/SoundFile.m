@@ -652,6 +652,7 @@ classdef SoundFile < stimgen.StimType
                         rethrow(ME);
                     end
                     if ~isfield(calData, 'filter') || isempty(calData.filter)
+                        obj.Signal = [];   % not the uncalibrated waveform
                         error('stimgen:SoundFile:NoEqualizer', ...
                             ['Calibration Mode is "Filtered" but the loaded calibration ' ...
                              'contains no equalization filter. Run design_filter during ' ...
@@ -705,11 +706,14 @@ classdef SoundFile < stimgen.StimType
             % The base class only checks v itself. For RMS-referenced natural
             % sounds the peak is what clips, and the crest factor can be 10x.
             peakV = max(abs(v .* y));
-            if peakV > 10
+            if peakV > stimgen.StimType.OutputRangeVolts
+                % Raised with no waveform on hand: Signal still holds the
+                % normalized, uncalibrated one assigned above.
+                obj.Signal = [];
                 error('stimgen:SoundFile:VoltageOutOfRange', ...
-                    ['Peak output would be %.2f V (limit 10 V): %.2f V level scaling ' ...
+                    ['Peak output would be %.2f V (limit %g V): %.2f V level scaling ' ...
                      'times a crest factor of %.1f. Reduce SoundLevel.'], ...
-                    peakV, v, max(abs(y)));
+                    peakV, stimgen.StimType.OutputRangeVolts, v, max(abs(y)));
             end
 
             obj.Signal = v .* y;

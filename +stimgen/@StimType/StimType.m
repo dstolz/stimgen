@@ -133,6 +133,12 @@ classdef (Hidden) StimType < handle & matlab.mixin.Heterogeneous & matlab.mixin.
         BackgroundProperties (1,:) string = ["Background","BackgroundLevel", ...
             "BackgroundHighPass","BackgroundLowPass","BackgroundFrequency", ...
             "BackgroundLoopDuration","BackgroundSeed"]
+
+        % The output range a waveform has to fit, in volts either side of
+        % zero. apply_calibration (here, in SoundFile and in Patch) judges
+        % the generated waveform's peak against it, and StimPlayer refuses
+        % to load a hardware buffer, for a Run or a preview, that exceeds it.
+        OutputRangeVolts (1,1) double = 10
     end
 
     properties (Abstract, Constant)
@@ -202,6 +208,22 @@ classdef (Hidden) StimType < handle & matlab.mixin.Heterogeneous & matlab.mixin.
             end
 
             obj.create_listeners;
+        end
+
+        function set.Calibration(obj, value)
+            % A waveform is valid only for the calibration it was scaled
+            % by, so assigning a calibration drops the one on hand. Nothing
+            % is regenerated here: Calibration is deliberately not one of
+            % the observable properties, because regenerating selects the
+            % next variant, and a host assigns a calibration to a whole
+            % bank at once. Every reader that regenerates when Signal is
+            % empty (StimPlayer's Play, capture and plot, play, plot) then
+            % does so against the new calibration. Without this the
+            % waveform generated before the assignment -- uncalibrated, or
+            % scaled by the previous calibration -- went on being played
+            % and measured as if it were this one's.
+            obj.Calibration = value;
+            obj.Signal = [];
         end
 
         function s = get.StrProps(obj)

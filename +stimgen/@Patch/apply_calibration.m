@@ -51,6 +51,7 @@ switch obj.CalibrationMode
             rethrow(ME);
         end
         if ~isfield(calData, 'filter') || isempty(calData.filter)
+            obj.Signal = [];   % not the uncalibrated waveform
             error('stimgen:Patch:NoEqualizer', ...
                 ['Calibration mode "Filtered" needs an equalization filter, but the ' ...
                  'loaded calibration has none. Use "Tone" or "None", or load a ' ...
@@ -94,11 +95,15 @@ end
 
 v = C.compute_adjusted_voltage("filter", value, level);
 
-if v > 10
-    warning('stimgen:Patch:apply_calibration:OutOfRange', ...
-        ['Calculated voltage %.2f V exceeds 10 V for %.1f dB SPL. ' ...
-         'Reduce Sound Level or check the calibration.'], v, level);
-end
-
 obj.Signal = v .* y;
+
+% The waveform's peak is what clips, not the table voltage: an rms-referenced
+% patch scaled to the table sine's rms peaks higher by its crest factor.
+peakV = max(abs(obj.Signal));
+if peakV > stimgen.StimType.OutputRangeVolts
+    warning('stimgen:Patch:apply_calibration:OutOfRange', ...
+        ['The patch peaks at %.2f V (table voltage %.2f V) for %.1f dB SPL, beyond the ' ...
+         '+/-%g V output range. Reduce Sound Level or check the calibration.'], ...
+        peakV, v, level, stimgen.StimType.OutputRangeVolts);
+end
 end

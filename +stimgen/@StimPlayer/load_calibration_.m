@@ -43,21 +43,53 @@ try
         end
     end
 
+    % Assigning a calibration drops the waveform generated under the old
+    % one (StimType.set.Calibration); regenerate each item here, against the
+    % new one, so that Play, Capture, the plot and the exports use what the
+    % label now says. Each item is regenerated on the combination it was
+    % showing -- loading a calibration is not a step through the variants --
+    % and one that cannot be generated (a click train against a calibration
+    % with no click table) is reported by name rather than left looking
+    % calibrated.
+    failures = string.empty(0, 1);
+    obj.set_computing_(true);
+    computingCleanup = onCleanup(@() obj.set_computing_(false));
     for i = 1:numel(obj.StimPlayObjs)
-        obj.StimPlayObjs(i).StimObj.Calibration = calObj;
+        sp = obj.StimPlayObjs(i);
+        for k = 1:numel(sp.StimObj)
+            stimObj = sp.StimObj(k);
+            stimObj.Calibration = calObj;
+            try
+                info = stimObj.get_variant_info();
+                stimObj.set_variant_index(info.ActiveIndex);
+            catch ME
+                failures(end+1, 1) = string(sp.Name) + ": " + string(ME.message); %#ok<AGROW>
+            end
+        end
     end
+    clear computingCleanup;
     if ~isempty(obj.StimPlayObjs)
         obj.mark_bank_dirty_;  % each item saves its calibration
     end
     obj.Calibration     = calObj;
     obj.CalibrationFile = string(ffn);
     obj.remember_recent_calibration_(ffn);
+    obj.update_signal_plot;
     stimgen.util.vprintf(1, 'Calibration applied to %d bank items.', numel(obj.StimPlayObjs));
     statusText = "Calibration applied to " + string(numel(obj.StimPlayObjs)) + " bank item(s).";
     if obj.PlaybackOutput == "Speakers" && obj.has_hardware_route_
         statusText = statusText + " Set Output to Calibrated Hardware to preview at calibrated levels.";
     end
     obj.set_status_(statusText);
+    if ~isempty(failures)
+        for i = 1:numel(failures)
+            stimgen.util.vprintf(0, 1, 'Calibration: %s', failures(i));
+        end
+        obj.show_gui_message_( ...
+            "The calibration was applied, but these bank items cannot be generated with it:" ...
+            + newline + newline + strjoin("  " + failures, newline), ...
+            "Calibration", "error");
+    end
 catch ME
     obj.report_gui_error_(ME, "Calibration Error", ...
         "StimPlayer could not load or apply the selected calibration file.");
