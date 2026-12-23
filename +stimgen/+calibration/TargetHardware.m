@@ -48,6 +48,12 @@ end
 function v = num_(in, name)
 v = NaN;
 if isstruct(in) && isfield(in, name) && ~isempty(in.(name))
-    v = double(in.(name));
+    x = in.(name);
+    if ischar(x) || isstring(x)
+        x = str2double(string(x));    % '5' is 5, not the character code 53
+    end
+    if (isnumeric(x) || islogical(x)) && isscalar(x)
+        v = double(x);
+    end
 end
 end

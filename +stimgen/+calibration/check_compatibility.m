@@ -186,8 +186,20 @@ if isempty(x) || (isstring(x) && ismissing(x)), t = ""; else, t = strip(string(x
 end
 
 function v = num_(s, f)
+% A recorded value as one number; NaN when it is absent or is not one. Text
+% is read as the number it spells, never as character codes: double('5') is
+% 53, and a manifest written before gains were checked may hold "5".
 x = get_(s, f);
-if isempty(x), v = NaN; else, v = double(x); end
+v = NaN;
+if isempty(x)
+    return
+end
+if ischar(x) || isstring(x)
+    x = str2double(string(x));
+end
+if (isnumeric(x) || islogical(x)) && isscalar(x)
+    v = double(x);
+end
 end
 
 function t = num_text_(x)

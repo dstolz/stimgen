@@ -137,6 +137,10 @@ classdef Batch < handle
                 error('stimgen:calibration:Batch:missingField', ...
                     'A batch needs a Name, an Operator and an Arena.');
             end
+            % Absolute from here on. A relative folder was stored as given, so
+            % after a cd every commit resolved it against the new directory
+            % and wrote a second manifest (and calibrations) there.
+            folder = absolute_folder_(folder);
             if isfolder(folder)
                 listing = dir(folder);
                 if any(~ismember({listing.name}, {'.', '..'}))
@@ -201,6 +205,7 @@ classdef Batch < handle
                 options.Clock = []
                 options.FileOps = []
             end
+            folder = absolute_folder_(folder);   % see create
             manifestFile = fullfile(folder, 'calibration_batch.json');
             warnings = strings(0, 1);
             recovered = false;
@@ -800,6 +805,13 @@ classdef Batch < handle
             %   SupersedePrevious - when passing, the older Verified records at
             %              the same location become Superseded in the same
             %              write
+            %   AllowChecksumMismatch - false (default). "passed" needs the
+            %              record's .esgc: a missing file is fileMissing and
+            %              one that no longer matches its recorded checksum
+            %              is checksumMismatch, unless this is true. A pass
+            %              supersedes the location's earlier Verified
+            %              record, so passing a file that is not there left
+            %              the location with no usable calibration.
             arguments
                 obj
                 calibrationId (1,1) string
@@ -811,6 +823,7 @@ classdef Batch < handle
                 options.Operator (1,1) string = ""
                 options.Note (1,1) string = ""
                 options.SupersedePrevious (1,1) logical = true
+                options.AllowChecksumMismatch (1,1) logical = false
             end
             S = obj.S_;
             idx = obj.record_index_(calibrationId);
@@ -818,6 +831,18 @@ classdef Batch < handle
             to = "Verified";
             if options.Outcome == "failed", to = "Failed"; end
             obj.require_transition_(r, to);
+            if to == "Verified"
+                view = obj.record(calibrationId);
+                file = obj.esgc_file_(view);                 % fileMissing
+                found = stimgen.util.file_checksum(file);
+                if found ~= view.Checksum && ~options.AllowChecksumMismatch
+                    error('stimgen:calibration:Batch:checksumMismatch', ...
+                        ['The .esgc file of calibration %s no longer matches its recorded ' ...
+                         'checksum (recorded %s, found %s), so it is not the file that was ' ...
+                         'measured. Pass AllowChecksumMismatch=true to verify it anyway.'], ...
+                        short_(view.CalibrationId), short_(view.Checksum), short_(found));
+                end
+            end
             op = obj.operator_(options.Operator);
             when = obj.iso_now_();
             verId = obj.new_id_();
@@ -998,6 +1023,43 @@ classdef Batch < handle
                 error('stimgen:calibration:Batch:notCalibrated', ...
                     'Nothing to complete: the engine holds no calibration data.');
             end
+            % A record is something an exposure can be played from. Calibration
+            % data alone is not that: a background capture or a delay probe
+            % makes the engine "calibrated" with no lookup table in it, and a
+            % table swept with no measured sensitivity is on the 1 V/Pa
+            % placeholder -- its levels are not dB SPL. Both used to complete,
+            % and select did not warn.
+            C = eng.CalibrationData;
+            tables = ["tone", "click", "swept_sine"];
+            has = false(size(tables));
+            for t = 1:numel(tables)
+                has(t) = isstruct(C) && isfield(C, tables(t)) && ~isempty(C.(tables(t)));
+            end
+            if ~any(has)
+                error('stimgen:calibration:Batch:notCalibrated', ...
+                    ['Nothing to complete: the engine holds no lookup table (tone, click or ' ...
+                     'swept sine). A background or delay measurement alone is not a calibration.']);
+            end
+            if ~eng.MicSensitivityKnown
+                error('stimgen:calibration:Batch:noMicSensitivity', ...
+                    ['This session has no measured microphone sensitivity, so its tables are ' ...
+                     'on the %.4g V/Pa placeholder and their levels are not dB SPL. Measure the ' ...
+                     'reference (or carry or enter the sensitivity), sweep again, then complete.'], ...
+                    eng.MicSensitivity);
+            end
+            for t = find(has)
+                T = C.(tables(t));
+                if isfield(T, 'mic_sensitivity') && isscalar(T.mic_sensitivity) ...
+                        && isfinite(T.mic_sensitivity) && T.mic_sensitivity > 0 ...
+                        && abs(20 * log10(eng.MicSensitivity / T.mic_sensitivity)) > 0.05
+                    error('stimgen:calibration:Batch:staleTables', ...
+                        ['The %s table was swept with a microphone sensitivity of %.6g V/Pa, but ' ...
+                         'the session''s is now %.6g V/Pa: its levels are %.2f dB off that scale. ' ...
+                         'Sweep it again after the reference, then complete.'], ...
+                        strrep(tables(t), "_", " "), T.mic_sensitivity, eng.MicSensitivity, ...
+                        abs(20 * log10(eng.MicSensitivity / T.mic_sensitivity)));
+                end
+            end
 
             % Equipment: normalise the draft, fill in what the engine knows
             % about the calibrator, and require the rest (or an explicit "not
@@ -1008,6 +1070,13 @@ classdef Batch < handle
                      && eng.MicSensitivity == sess.CarriedMicSensitivity);
             if calibratorUsed
                 es = fill_calibrator_(es, eng);
+                % The reference was measured in this session, so a note that
+                % the sensitivity was carried over from an earlier record is
+                % no longer true of what the file holds.
+                if contains(r.Notes, "carried over from calibration")
+                    r.Notes = strtrim(r.Notes + " That carried value was then replaced: " ...
+                        + "the reference was measured again in this session.");
+                end
             end
             missing = stimgen.calibration.manifest.equipment_missing(es, calibratorUsed);
             if requireEquipment && ~isempty(missing)
@@ -1718,6 +1787,18 @@ elseif isstruct(eng.CalibrationData) && isfield(eng.CalibrationData, 'filterDesi
 end
 end
 
+function folder = absolute_folder_(folder)
+% A batch folder as an absolute path, resolved against the current directory
+% once, when the batch is created or opened.
+folder = string(folder);
+f = char(folder);
+isAbsolute = startsWith(f, '/') || startsWith(f, '\\') ...
+    || ~isempty(regexp(f, '^[A-Za-z]:[\\/]', 'once'));
+if ~isAbsolute
+    folder = string(fullfile(pwd, f));
+end
+end
+
 function es = fill_calibrator_(es, eng)
 % A session that ran the reference step used a calibrator at the engine's
 % ReferenceFrequency and ReferenceLevel; those are not typed twice.
@@ -1726,8 +1807,22 @@ if isempty(rc), rc = struct(); end
 if ~isfield(rc, 'make'), rc.make = []; end
 if ~isfield(rc, 'model'), rc.model = []; end
 if ~isfield(rc, 'serial'), rc.serial = []; end
-if ~isfield(rc, 'frequencyHz') || isempty(rc.frequencyHz), rc.frequencyHz = eng.ReferenceFrequency; end
-if ~isfield(rc, 'levelDbSpl') || isempty(rc.levelDbSpl), rc.levelDbSpl = eng.ReferenceLevel; end
+% Written from the engine, not only when empty: these are the frequency and
+% level the sensitivity in this record was computed from. A repeat inherits the
+% earlier record's equipment set, and a value kept from it (a 94 dB calibrator
+% where this session used 114) made the record contradict its own
+% engineSettings.
+for pair = {'frequencyHz', eng.ReferenceFrequency; 'levelDbSpl', eng.ReferenceLevel}.'
+    name = pair{1};
+    used = pair{2};
+    if isfield(rc, name) && ~isempty(rc.(name)) && isnumeric(rc.(name)) ...
+            && isscalar(rc.(name)) && rc.(name) ~= used
+        stimgen.util.vprintf(0, 1, ...
+            ['Equipment record: referenceCalibrator.%s was %g; the reference step in this ' ...
+             'session used %g, which is what is recorded.'], name, rc.(name), used);
+    end
+    rc.(name) = used;
+end
 if ~isfield(rc, 'reference'), rc.reference = []; end
 es.referenceCalibrator = orderfields(rc, {'make', 'model', 'serial', 'frequencyHz', 'levelDbSpl', 'reference'});
 end

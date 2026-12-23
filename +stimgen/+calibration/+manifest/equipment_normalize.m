@@ -10,8 +10,12 @@ function es = equipment_normalize(in)
 % dropped. notAvailable is a list of dotted paths ("playback.speaker.serial")
 % the operator marked "not available" on purpose.
 %
+% A gainDb is a number: numeric text ('20') is converted, anything else
+% ('20 dB', a vector) is badEquipmentValue.
+%
 % Errors:
 %   stimgen:calibration:manifest:unknownEquipmentField
+%   stimgen:calibration:manifest:badEquipmentValue
 es = stimgen.calibration.manifest.equipment_template();
 if isempty(in)
     return
@@ -51,8 +55,34 @@ for k = 1:numel(names)
         t.(f) = stimgen.calibration.manifest.as_cell(v);
     else
         t.(f) = clean_(v);
+        if strcmp(f, 'gainDb')
+            t.(f) = gain_(t.(f), here);
+        end
     end
 end
+end
+
+
+function v = gain_(v, where)
+% A gain is one number, in dB. Text was accepted as it came and compared as
+% its character codes: '5' was 53 dB, and '20' (two codes) made select error.
+% Text that is a number becomes that number; anything else is refused here,
+% where it is entered, rather than at an exposure.
+if isempty(v)
+    return
+end
+if ischar(v) || isstring(v)
+    x = str2double(string(v));
+    if isscalar(x) && isfinite(x)
+        v = x;
+        return
+    end
+elseif (isnumeric(v) || islogical(v)) && isscalar(v) && isfinite(double(v))
+    v = double(v);
+    return
+end
+error('stimgen:calibration:manifest:badEquipmentValue', ...
+    'Equipment field "%s" must be one number (a gain in dB), without a unit.', where);
 end
 
 
