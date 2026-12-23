@@ -141,7 +141,11 @@ The response is then cut back to the stimulus's own time base using the delay me
 from the record itself, which is what puts the two waveforms on one axis.
 
 `Repeats` above 1 averages several acquisitions, each aligned on its own measured delay
-first, so a latency that shifts between records does not smear the average. Note that
+first, so a latency that shifts between records does not smear the average. The first
+acquisition is aligned on the largest correlation peak of either sign (a rig may invert),
+and the later ones on the largest peak of that same sign: for a tone, the lag half a
+period away correlates as strongly with the opposite sign, and acquisitions aligned half
+a period apart would cancel in the average instead of adding. Note that
 averaging lowers the noise on the response but not on the noise floor it is compared
 with, so the reported SNR becomes pessimistic by up to `10*log10(Repeats)` dB. The result
 warns when this applies. At the default of one acquisition the two agree exactly.
@@ -177,7 +181,8 @@ For a periodic stimulus the peak is ambiguous to within one period — a steady 
 correlates almost as well 12 samples out as on the nose. That is a real ambiguity rather
 than an error, and it is harmless: every level and spectrum is computed over the whole
 span, where a shift of one period compares like with like. Only the waveform plot can
-show it, as a phase offset. `capture.align_quality` reports how unambiguous the peak was;
+show it, as a phase offset. (With `Repeats` above 1 every acquisition is held to the
+polarity the first one was aligned on, so they cannot land half a period apart.) `capture.align_quality` reports how unambiguous the peak was;
 it sits near 2 for a sustained tone **by nature, not by fault**, so it is a diagnostic
 rather than a pass/fail.
 

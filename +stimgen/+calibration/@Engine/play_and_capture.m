@@ -131,6 +131,9 @@ headroom  = repmat(obj.estimate_headroom_([], []), nRep, 1);
 lastFull  = zeros(1, 0);
 dcRemoved = nan;
 acHz      = nan;
+% The sign of the correlation peak the first repeat was aligned on. Every
+% later repeat is aligned on a peak of that same sign (see align_by_peak_).
+refPolarity = 0;
 
 try
     for rep = 1:nRep
@@ -149,7 +152,10 @@ try
         dcRemoved = obj.LastDcRemoved_;
         acHz      = obj.LastAcCoupleHz_;
 
-        [lag, bound, quality] = align_by_peak_(x, full, maxLag);
+        [lag, bound, quality, polarity] = align_by_peak_(x, full, maxLag, refPolarity);
+        if rep == 1
+            refPolarity = polarity;
+        end
         lagS(rep)     = lag / fs;
         atBound(rep)  = bound && maxLag >= 1;
         qualities(rep) = quality;
@@ -254,8 +260,9 @@ end
 end
 
 
-function [lag, atBound, quality] = align_by_peak_(x, y, maxLag)
-% [lag, atBound, quality] = align_by_peak_(x, y, maxLag)
+function [lag, atBound, quality, polarity] = align_by_peak_(x, y, maxLag, polarity)
+% [lag, atBound, quality, polarity] = align_by_peak_(x, y, maxLag)
+% [lag, atBound, quality, polarity] = align_by_peak_(x, y, maxLag, polarity)
 % Bulk delay of y relative to x, in samples, from the largest causal peak of
 % their cross-correlation.
 %
@@ -289,10 +296,26 @@ function [lag, atBound, quality] = align_by_peak_(x, y, maxLag)
 % period compares like with like. Only the waveform overlay can show it, as a
 % phase offset between two otherwise identical traces.
 %
+% HALF a period is a different matter, and it is why polarity is an argument.
+% The peak is searched on the magnitude of the correlation, so that a rig
+% which inverts (a speaker wired backwards) still aligns. For a tone that
+% makes the lag half a period away, where the correlation is as large and
+% negative, score almost as well as the true one; which of the two wins is
+% decided by the noise. One acquisition does not care -- a level is the same
+% either way. Several averaged together do: repeats aligned half a period
+% apart are in antiphase, and their mean cancels. With four repeats of an
+% 8 kHz tone at 10 dB SNR the averaged level read more than 1 dB low in most
+% runs, and tens of dB low in some. So the first repeat chooses on the
+% magnitude and reports the sign of the peak it chose, and every later repeat
+% is passed that sign and searched on the signed correlation. Their lags can
+% then differ only by whole periods, or by a real change in latency.
+%
 % Parameters:
-%   x      - (1,:) double excitation record
-%   y      - (1,:) double response record
-%   maxLag - (1,1) double largest delay to consider, in samples
+%   x        - (1,:) double excitation record
+%   y        - (1,:) double response record
+%   maxLag   - (1,1) double largest delay to consider, in samples
+%   polarity - (1,1) double +1 or -1 to take the largest peak of that sign;
+%              0 or omitted to take the largest in magnitude
 %
 % Returns:
 %   lag     - (1,1) double delay in samples (>= 0)
@@ -303,6 +326,13 @@ function [lag, atBound, quality] = align_by_peak_(x, y, maxLag)
 %             arrival, near 2 for a sustained tone that correlates at every
 %             multiple of its period. Diagnostic only -- a low value means the
 %             alignment is ambiguous, not that it is wrong.
+%   polarity - (1,1) double sign of the correlation at the chosen lag (+1 or
+%              -1): the value to pass for the repeats that follow. The value
+%              given is returned when no search was made.
+
+if nargin < 4
+    polarity = 0;
+end
 
 lag     = 0;
 atBound = false;
@@ -316,13 +346,21 @@ end
 [c, lags] = xcorr(y(1:n), x(1:n), maxLag);
 
 causal = lags >= 0;
-cc     = abs(c(causal));
+cs     = c(causal);
 cl     = lags(causal);
 
-[pk, k] = max(cc);
+if polarity == 0
+    [pk, k] = max(abs(cs));
+    polarity = sign(cs(k));
+    if polarity == 0
+        polarity = 1;
+    end
+else
+    [pk, k] = max(polarity .* cs);
+end
 lag     = cl(k);
 atBound = lag >= maxLag;
-quality = pk / max(sqrt(mean(cc .^ 2)), eps);
+quality = pk / max(sqrt(mean(cs .^ 2)), eps);
 end
 
 

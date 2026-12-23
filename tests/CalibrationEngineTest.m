@@ -283,6 +283,40 @@ classdef CalibrationEngineTest < matlab.unittest.TestCase
             testCase.verifyLessThan(max(snrQuiet), 10);
         end
 
+        function repeatedCapturesOfANoisyToneDoNotCancel(testCase)
+            % play_and_capture aligns each repeat on its own correlation
+            % peak, searched on the magnitude so an inverting rig still
+            % aligns. For a tone the lag half a period away scores almost as
+            % well with the opposite sign, and in noise the repeats used to
+            % pick between the two independently: aligned in antiphase,
+            % their average cancelled, and the level read 6 dB or more low.
+            % Later repeats are now held to the first one's polarity, so the
+            % average of four is the level of each, less only the noise the
+            % averaging removes.
+            %
+            % 8 kHz at 48 kHz has six samples a period, and the noise is
+            % raised until the tone stands about 10 dB over it -- the case
+            % that failed in most runs.
+            rig = SimRigAdapter('NoiseVrms', 0.7e-3);
+            eng = stimgen.calibration.Engine(rig);
+            fs  = eng.Fs;
+            t   = (0:round(0.1 * fs) - 1) ./ fs;
+            sig = 0.15 .* sin(2*pi*8000 .* t);
+
+            rmsOf = @(v) sqrt(mean(v .^ 2));
+            for k = 1:6
+                cap  = eng.play_and_capture(sig, Repeats=4);
+                each = zeros(1, size(cap.records, 1));
+                for r = 1:numel(each)
+                    each(r) = rmsOf(cap.records(r, :));
+                end
+                lossDb = 20 * log10(rmsOf(cap.response) / mean(each));
+                testCase.verifyGreaterThan(lossDb, -1.5, ...
+                    sprintf('Capture %d: the average of 4 repeats reads %.1f dB below one repeat.', ...
+                    k, lossDb));
+            end
+        end
+
         function loadRejectsOtherExtensions(testCase)
             tmp = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             ffn = fullfile(tmp.Folder, 'old.sgc');
