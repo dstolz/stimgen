@@ -3,6 +3,12 @@ function on_print_summary_(obj)
 % Notes are committed first so what is printed includes a note
 % still being typed, and the command window is raised because
 % this window is usually covering it.
+% So are the Reference, Mic Sensitivity and Normative fields: the summary
+% describes the engine, and a value typed since the last run is not in it
+% until it is pushed.
+if ~obj.apply_controls_to_engine_()
+    return
+end
 obj.commit_notes_();
 obj.Engine.describe();
 try

@@ -44,9 +44,11 @@ catch ME
         % left to show it on, so it goes to the log.
         stimgen.util.vprintf(0, 1, ME);
     elseif isequal(ME.identifier, 'stimgen:calibration:Engine:cancelled')
-        obj.set_status_('Calibration cancelled.', false);
+        obj.set_status_('Cancelled: nothing from this run was stored.', false);
+        redraw_committed_(obj);
     else
         obj.set_status_(ME.message, true);
+        redraw_committed_(obj);
         uialert(obj.Figure, ME.message, 'Calibration Error', Icon='error');
     end
 end
@@ -79,5 +81,17 @@ if obj.CloseRequested_
     if obj.ui_alive_()
         obj.on_close_(obj.Figure);
     end
+end
+end
+
+
+function redraw_committed_(obj)
+% A run that ended early leaves its half-drawn live traces on the panels.
+% Put back what the engine actually holds. Never an error of its own: this
+% is called from the handler of another.
+try
+    obj.refresh_all_plots_();
+catch ME
+    stimgen.util.vprintf(1, 1, ME);
 end
 end

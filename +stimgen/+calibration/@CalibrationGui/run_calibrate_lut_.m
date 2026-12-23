@@ -19,7 +19,23 @@ end
 obj.set_status_(sprintf('%s calibration complete. Refining against measured levels...', ...
     s.Label), false);
 drawnow;
-r = s.Refine(refine.MaxIterations, refine.ToleranceDb, repeatCount);
+try
+    r = s.Refine(refine.MaxIterations, refine.ToleranceDb, repeatCount);
+catch ME
+    % The sweep before it completed and committed its table; the refinement
+    % restores that table when it is stopped. So something WAS stored, and
+    % "Calibration cancelled." alone said the opposite. Say what is there,
+    % and draw it.
+    obj.refresh_all_plots_();
+    obj.update_runtime_state_();
+    if isequal(ME.identifier, 'stimgen:calibration:Engine:cancelled')
+        obj.set_status_(sprintf(['Refinement stopped. The %s table from the sweep is ' ...
+            'stored as measured, unrefined; the filter and test results that depended ' ...
+            'on the previous table were dropped by the sweep.'], lower(s.Label)), true);
+        return
+    end
+    rethrow(ME)
+end
 obj.refresh_all_plots_();
 obj.update_runtime_state_();
 obj.report_refinement_(r, s.Label);

@@ -5,6 +5,9 @@ function proceed = confirm_discard_(obj, actionText)
 % True straight away when nothing is unsaved -- or nothing could be
 % saved, since Engine.save refuses an engine with no tables.
 proceed = true;
+% A note still in the text area: clicking straight to Close need not have
+% fired its edit callback, and it counts as unsaved work (commit_notes_).
+obj.commit_notes_();
 if ~obj.Dirty_ || ~obj.Engine.IsCalibrated
     return
 end

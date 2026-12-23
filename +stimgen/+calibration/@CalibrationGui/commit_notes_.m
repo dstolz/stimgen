@@ -13,5 +13,12 @@ if isempty(v)
 else
     txt = join(string(v(:)), newline);
 end
+% A note that changed is an unsaved change. It was pushed to the engine and
+% Dirty_ left alone, so notes typed after a save were dropped on close
+% without the offer to save that every other change gets.
+changed = ~isequal(string(obj.Engine.Notes), string(txt));
 obj.Engine.set_configuration(Notes=txt);
+if changed
+    obj.Dirty_ = true;
+end
 end

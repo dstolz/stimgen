@@ -20,6 +20,19 @@ else
 end
 msg = s.Verdict(r, verdict);
 
+% What the verdict rests on. A point below the SNR floor is measured and
+% not judged, so PASS over 3 of 40 points and PASS over 40 of 40 read the
+% same without this.
+nMeasured = nnz(r.tested);
+nJudged   = nnz(r.reliable);
+msg = sprintf('%s Judged on %d of %d measured point(s)', msg, nJudged, nMeasured);
+if nJudged < nMeasured
+    msg = sprintf('%s; %d below the %g dB SNR floor were not judged.', ...
+        msg, nMeasured - nJudged, r.min_snr_db);
+else
+    msg = [msg '.'];
+end
+
 nSkipped = numel(r.skipped.(s.XField));
 if nSkipped > 0
     msg = sprintf('%s %d point(s) skipped as unreachable.', msg, nSkipped);
