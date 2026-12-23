@@ -43,7 +43,7 @@ end
 % The payload's own analysis settings, not the engine's current ones: a
 % record is drawn the way it was measured, so a setting changed after a run
 % does not silently restate what that run found.
-[f, vrms, noiseBw] = stimgen.calibration.LiveMonitor.spectrum_vrms_( ...
+[f, vrms, noiseBw, floorVrms] = stimgen.calibration.LiveMonitor.spectrum_vrms_( ...
     y, fs, obj.SpectrumBins, ...
     stimgen.calibration.SpectralOptions.fromStruct(d.Context));
 if isempty(f)
@@ -73,14 +73,22 @@ end
 fingerprint = [numel(y), y(1), y(round(end/2)), y(end)];
 if ~isequal(fingerprint, obj.LastRecord_)
     obj.PrevSpectrum_ = obj.CurrSpectrum_;
-    obj.CurrSpectrum_ = {f, vrms};
+    obj.CurrSpectrum_ = {f, vrms, noiseBw};
     obj.LastRecord_ = fingerprint;
 end
 
 if obj.ShowGhost && ~isempty(obj.PrevSpectrum_{1})
     hGhost = obj.gobj_('spec_ghost', @() line(ax, NaN, NaN, ...
         Color=[0.72 0.72 0.76], LineWidth=0.5, DisplayName='previous'));
-    set(hGhost, XData=obj.PrevSpectrum_{1}, YData=convert(obj.PrevSpectrum_{2}));
+    % With its own noise bandwidth: a per-Hz unit divides by it, and the
+    % previous record may have been a different length.
+    ghostBw = obj.PrevSpectrum_{3};
+    if ~(isfinite(ghostBw) && ghostBw > 0)
+        ghostBw = noiseBw;
+    end
+    ghostY = stimgen.calibration.LiveMonitor.convert_spectrum_(obj.PrevSpectrum_{2}, ...
+        obj.SpectrumUnits, d.Context.MicSensitivity, ghostBw);
+    set(hGhost, XData=obj.PrevSpectrum_{1}, YData=ghostY);
 end
 
 hCur = obj.gobj_('spec_current', @() line(ax, NaN, NaN, ...
@@ -89,7 +97,12 @@ set(hCur, XData=f, YData=lvl);
 
 % Taken from the displayed curve rather than from the metrics struct, so the
 % line always sits where the eye reads the floor to be.
-floorVal = median(lvl, 'omitnan');
+% From the full spectrum, not the thinned curve on screen (spectrum_vrms_).
+if isfinite(floorVrms)
+    floorVal = convert(floorVrms);
+else
+    floorVal = median(lvl, 'omitnan');
+end
 topVal   = max(lvl, [], 'omitnan');
 
 hFloor = obj.gobj_('spec_floor', @() line(ax, NaN, NaN, LineStyle=':', ...

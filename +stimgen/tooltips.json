@@ -324,6 +324,11 @@
   },
 
   "CalibrationGui": {
+    "ReferenceLevel": "Level the acoustic calibrator produces at the microphone, in dB SPL (94 or 114 on most). Used only by Measure Reference, to turn the recorded voltage into a microphone sensitivity.",
+    "ReferenceFrequency": "Frequency of the acoustic calibrator's tone, in Hz. Measure Reference reads the recording at this frequency; it is also where a filter-type stimulus takes its level from the tone table.",
+    "MicSensitivity": "Microphone sensitivity in volts per pascal. Measure Reference sets it; a value typed here is taken as known. Until one is measured or entered it is a 1 V/Pa placeholder and levels are not dB SPL.",
+    "NormativeValue": "Level, in dB SPL, that the next sweep solves each table's voltage for. A table keeps the value it was solved at; changing this does not move tables already measured.",
+    "ExcitationVoltage": "Peak drive voltage every calibration sweep plays at. It has to fit under the output ceiling (Max Output Voltage, or the adapter's full scale) and leave the microphone input unclipped.",
     "MaxOutputVoltage": "Output ceiling in volts. Sets clipping limits on waveform display and marks unreachable voltages.",
     "AdcGain": "Input-stage gain of the rig, in dB. Recorded in the calibration file only -- nothing reads it back. The sweep was measured through this gain, so it is already inside every voltage and level in the tables; applying it again would double-count it. 0 dB = no gain.",
     "DacAttenuation": "Output-stage attenuation of the rig, in dB. Recorded in the calibration file only, on the same terms as ADC Gain: never applied to a level or a voltage. It is here so the file states the knob positions it was made at. 0 dB = no attenuation.",
@@ -372,7 +377,7 @@
     "BtnTestFilter": "Step 5 (optional): Empirically verify the designed filter, whichever table it was designed from: a sweep is played raw and again through the filter, and the ripple of the two is compared.",
     "BtnCopyFilter": "Copy FIR coefficients to clipboard (one per line, full precision) for RPvds, spreadsheet, or other use. Realization rate in status bar.",
     "FilterLevelReference": "Output level for 1 V RMS white-noise input at unity gain after filter. Scale factor (x) for Normative Value. Hardware gain = 10^((level−Normative Value)/20) × scale. Recomputed per filter design. Anchor hardware to scale OR to this level, never both — the two are one correction.",
-    "BtnDelay": "Measure conduction delay standalone via embedded click. Reports air path at 343 m/s. No reference or calibration table needed. Not consumed by subsequent measurements.",
+    "BtnDelay": "Measure conduction delay standalone via embedded click. Reports the equivalent air path at the speed of sound for the Ambient Temperature setting. No reference or calibration table needed. Not consumed by subsequent measurements.",
     "BtnStop": "Interrupt running measurement (takes effect at next acquisition). Discards partial data. Refinement restores unrefined table.",
     "BtnReset": "Discard all tone/click/swept-sine data and designed filter. Keeps adapter, protocol, mic sensitivity, other settings.",
     "Notes": "Free text about this calibration: speaker, microphone, placement, anything the tables cannot say for themselves. Saved into the .esgc and restored with it, and printed by File > Print Calibration Summary. Not a preference -- it belongs to this calibration, not to the rig, and a reset leaves it alone.",

@@ -75,13 +75,25 @@ try
     fos.getFD().sync();
     clear cleaner
     return
-catch
-    % No JVM: plain MATLAB I/O below.
+catch javaErr
+    % No JVM: plain MATLAB I/O below. A JVM that is there and failed to
+    % write is a different matter, and is said.
+    if usejava('jvm')
+        stimgen.util.vprintf(0, 1, ...
+            'atomic_write: the Java write of "%s" failed (%s); writing it with fwrite.', ...
+            file, javaErr.message);
+    end
 end
 fid = fopen(file, 'w');
 if fid < 0
     error('stimgen:util:atomic_write:cannotOpen', 'Cannot open "%s" for writing.', file);
 end
 closer = onCleanup(@() fclose(fid));
-fwrite(fid, bytes, 'uint8');
+% A short write (a full disk) must not be moved over the target as if it
+% were the file.
+written = fwrite(fid, bytes, 'uint8');
+if written ~= numel(bytes)
+    error('stimgen:util:atomic_write:shortWrite', ...
+        'Only %d of %d bytes could be written to "%s".', written, numel(bytes), file);
+end
 end

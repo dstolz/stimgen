@@ -58,6 +58,17 @@ classdef BackgroundFM < stimgen.BackgroundModulation
             phase = deg2rad(double(obj.selected_value("OnsetPhase")));
             fs    = double(obj.Fs);
 
+            % The tone swings to carrier +/- deviation; both ends have to
+            % exist. Only the carrier was checked.
+            fc = double(obj.selected_value("BackgroundFrequency"));
+            obj.assert_below_nyquist_(fc + abs(dev), "Background Frequency plus FM Deviation");
+            if fc - abs(dev) <= 0
+                obj.Signal = [];
+                error('stimgen:BackgroundFM:DeviationBelowZero', ...
+                    ['FM Deviation (%g Hz) reaches or exceeds the Background Frequency ' ...
+                     '(%g Hz), so the tone would pass through 0 Hz.'], abs(dev), fc);
+            end
+
             df  = dev .* w .* sin(2*pi .* rate .* t + phase);
             phi = (2*pi / fs) .* [0, cumsum(df(1:end-1))];
             g   = [];

@@ -5,7 +5,8 @@ function build_calibration_section_(obj, g)
 % window rather than a place in this column, since neither is a
 % step of its own.
 obj.NormativeField = numeric_row_(g, 1, 'Normative Value (dB SPL)', ...
-    [1, 180], '%.1f');
+    [1, 180], '%.1f', ...
+    stimgen.util.tooltip('CalibrationGui', 'NormativeValue'));
 
 % Tones and the refinement that follows them share the top row,
 % and the two optional sweeps the row below: the layout says which

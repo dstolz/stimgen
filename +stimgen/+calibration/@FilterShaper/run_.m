@@ -45,6 +45,17 @@ else
 end
 
 if ~isempty(err)
+    % The run drew its iterations as it went. Put the window back on the
+    % fit it still holds, so the aborted run's curves are not left beside
+    % the previous fit's report.
+    if isvalid(obj)
+        try
+            finish_(obj);
+            obj.redraw_();
+        catch redrawErr
+            stimgen.util.vprintf(1, 1, redrawErr);
+        end
+    end
     rethrow(err);
 end
 if ~ran

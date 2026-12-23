@@ -169,8 +169,8 @@ classdef LiveMonitor < handle
         H_ (1,1) struct = struct() % cache of graphics objects this object created
         LastDraw_ (1,1) double = -inf   % toc() of the last render
         Timer_                     % tic id backing LastDraw_
-        PrevSpectrum_ (1,2) cell = {[], []}  % {f, V rms} behind the one on screen -- the ghost
-        CurrSpectrum_ (1,2) cell = {[], []}  % {f, V rms} of the record on screen
+        PrevSpectrum_ (1,3) cell = {[], [], NaN}  % {f, V rms} behind the one on screen -- the ghost
+        CurrSpectrum_ (1,3) cell = {[], [], NaN}  % {f, V rms} of the record on screen
         LastRecord_ (1,:) double = []        % fingerprint of the record last drawn, to tell a redraw from a new measurement
         LastStage_ (1,1) string = ""
         RenderFailed_ (1,1) logical = false  % latched by update() on a render error; re-armed at "start"
@@ -610,7 +610,7 @@ classdef LiveMonitor < handle
 
     methods (Static, Access = private)
         [t, y] = envelope_decimate_(y, fs, maxPoints)   % Min/max envelope for display.
-        [f, vrms, noiseBw] = spectrum_vrms_(y, fs, nBins, spec)  % V rms spectrum on a log grid.
+        [f, vrms, noiseBw, floorVrms] = spectrum_vrms_(y, fs, nBins, spec)  % V rms spectrum on a log grid.
         [v, info] = convert_spectrum_(vrms, unit, micSens, noiseBw)  % V rms to a display unit.
 
         function keys = panel_keys_(panel)
@@ -641,7 +641,7 @@ classdef LiveMonitor < handle
                         UniformOutput=false), wt];
                 case "latency"
                     keys = [{'lat_corr', 'lat_pick', 'lat_pick_txt', ...
-                        'lat_bound', 'lat_probe', 'lat_floor', 'lat_edge', ...
+                        'lat_bound', 'lat_thresh', 'lat_probe', 'lat_floor', 'lat_edge', ...
                         'lat_legend'}, wt];
                 otherwise
                     % A stimulus panel, or the combined one. All four own the

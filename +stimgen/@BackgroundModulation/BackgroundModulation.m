@@ -128,7 +128,10 @@ classdef (Abstract) BackgroundModulation < stimgen.StimType
             if isempty(obj.Gain)
                 d = 0;
             else
-                d = 10 * log10(max(mean(obj.Gain .^ 2), realmin));
+                % -Inf for a gain that is zero throughout (a gap as long as
+                % the stimulus): there is no level, which the realmin floor
+                % used to report as -3076.5 dB.
+                d = 10 * log10(mean(obj.Gain .^ 2));
             end
         end
 
