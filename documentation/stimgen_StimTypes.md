@@ -271,6 +271,13 @@ integration, not a simple phase wobble).
 saved non-zero `FMtone` `OnsetPhase` from an older bank is reinterpreted (1 rad is
 read as 1°); the default of 0 is unaffected.
 
+`ModulationDepth` has changed meaning once as well. The class used to multiply its
+modulation term by an extra 2π, so the deviation was 6.28× the `ModulationDepth` entered;
+that factor was present on 2026-08-02 (commit `0fe1086`) and removed by 2026-08-13
+(`289eaeb`), since when the deviation is `ModulationDepth` itself. A bank saved before the
+change keeps its stored number and now plays 1/6.28 of the deviation it played then: to
+reproduce a stimulus from before it, multiply the old `ModulationDepth` by 2π.
+
 `CalibrationType` is `"filter"` rather than `"tone"` — an FM tone sweeps a band, so it
 is calibrated like broadband material (equalizer/filter LUT) rather than looked up at
 a single frequency.
