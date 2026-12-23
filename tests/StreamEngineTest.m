@@ -419,7 +419,7 @@ classdef StreamEngineTest < matlab.unittest.TestCase
             s0 = out.status();
             lead = s0.WriteIndex - s0.PlayIndex;
             stall = 24000;                          % 0.5 s
-            drift = 200;
+            drift = 48;                             % 1 ms
             out.inject_stall(stall / testCase.Fs);
             out.DriftSamples = drift;               % passes after the tick's status read
             eng.tick();
