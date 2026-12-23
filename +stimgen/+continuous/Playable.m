@@ -86,6 +86,7 @@ classdef Playable < handle
     properties (Access = protected)
         stream_ = [];
         envelopeListener_ = [];
+        envelopeWarned_ (1,1) string = "";   % last loop-envelope warning given, so it is said once
     end
 
     % =====================================================================
@@ -341,6 +342,8 @@ classdef Playable < handle
                 return
             end
 
+            obj.check_loop_envelope_(src, x);
+
             switch obj.EnvelopeMethod
                 case "Direct"
                     % The objects worth using as modulators (AM, AttackModNoise
@@ -378,6 +381,41 @@ classdef Playable < handle
         end
 
         % -----------------------------------------------------------------
+        function check_loop_envelope_(obj, src, x)
+            % check_loop_envelope_(src, x) - Say when a looping envelope
+            % will not loop cleanly. Two things make the gain jump or dip
+            % once per lap, and neither is visible from the carrier's panel:
+            % the modulator's own gate, and a modulator whose block does not
+            % hold a whole number of its periods, so the end does not meet
+            % the beginning. Said once per condition, not on every refresh.
+            if obj.EnvelopeMode ~= "Loop" || numel(x) < 16
+                obj.envelopeWarned_ = "";
+                return
+            end
+            said = "";
+            if isprop(src, 'ApplyWindow') && src.ApplyWindow
+                said = "gate";
+                msg  = ['Continuous: the envelope source has Apply Window on, so its onset ' ...
+                        'and offset ramps are in the looping envelope and the gain dips ' ...
+                        'once per lap. Turn Apply Window off in Edit Source.'];
+            else
+                step = max(abs(diff(x)));
+                seam = abs(x(1) - x(end));
+                if seam > 4 * step && seam > 0.02 * max(abs(x))
+                    said = sprintf('seam %.3g', seam / max(abs(x)));
+                    msg  = sprintf(['Continuous: the looping envelope does not join itself: it ' ...
+                        'jumps by %.0f%% of its range at the loop point, once per lap. Give ' ...
+                        'the envelope source a Duration that holds a whole number of its ' ...
+                        'periods.'], 100 * seam / max(abs(x)));
+                end
+            end
+            if strlength(said) > 0 && said ~= obj.envelopeWarned_
+                stimgen.util.vprintf(0, 1, msg);
+            end
+            obj.envelopeWarned_ = said;
+        end
+
+        % -----------------------------------------------------------------
         function rebuild_envelope_source_(obj)
             % rebuild_envelope_source_() - Instantiate the selected modulator class
             % and listen to its Signal so live edits reach a running stream.
@@ -400,6 +438,12 @@ classdef Playable < handle
                     % Match the carrier's sample rate, or the two buffers would drift.
                     src.Fs = obj.Fs;
                     src.ApplyCalibration = false; % envelope is a gain, not a level
+                    % No gate on a modulator. Its onset and offset ramps are
+                    % part of its waveform, and so of the envelope taken from
+                    % it: looped, the gain dipped to zero once per lap. (The
+                    % same rule the host classes keep for the carrier.) It
+                    % can be turned back on in Edit Source.
+                    src.ApplyWindow = false;
                     src.update_signal;
                 catch ME
                     error('stimgen:continuous:Playable:BadEnvelopeSource', ...

@@ -65,6 +65,14 @@ classdef Stream < handle
         envDepth_ (1,1) double = 1;
         envArmed_ (1,1) logical = false; % a OneShot pass is in progress
 
+        % Envelope crossfade: the envelope as it was before set_envelope
+        % goes on being read under the new one until envXfadeRemain_
+        % reaches zero, and the two GAINS are blended.
+        envPrev_        = [];    % struct: env, ptr, mode, depth, armed
+        envXfadeLen_    (1,1) double = 0;
+        envXfadeDone_   (1,1) double = 0;
+        envXfadeRemain_ (1,1) double = 0;
+
         % Master fade. rampPos_ walks between 0 and rampLen_ at rampDir_.
         rampPos_ (1,1) double = 0;
         rampLen_ (1,1) double = 1;
@@ -172,11 +180,29 @@ classdef Stream < handle
         function set_envelope(obj, y, mode, depth)
             % set_envelope(y, mode, depth) - Install the modulating envelope.
             % mode is "Off", "Loop" or "OneShot"; depth is in [0 1].
+            %
+            % On a running stream the change is crossfaded over
+            % CrossfadeDuration, as a carrier change is: the gain the old
+            % envelope would have applied and the gain the new one applies
+            % are blended. Swapped at once -- a new buffer, mode or depth
+            % from one sample to the next -- the gain stepped, which is a
+            % click on whatever the carrier is.
             arguments
                 obj   (1,1) stimgen.continuous.Stream
                 y     (1,:) double
                 mode  (1,1) string {mustBeMember(mode,["Off","Loop","OneShot"])} = "Loop"
                 depth (1,1) double {mustBeGreaterThanOrEqual(depth,0),mustBeLessThanOrEqual(depth,1)} = 1
+            end
+
+            if obj.IsRunning
+                obj.envPrev_ = struct('env', obj.env_, 'ptr', obj.envPtr_, ...
+                    'mode', obj.envMode_, 'depth', obj.envDepth_, 'armed', obj.envArmed_);
+                obj.envXfadeLen_    = max(1, round(obj.CrossfadeDuration * obj.SampleRate));
+                obj.envXfadeDone_   = 0;
+                obj.envXfadeRemain_ = obj.envXfadeLen_;
+            else
+                obj.envPrev_        = [];
+                obj.envXfadeRemain_ = 0;
             end
 
             obj.envMode_  = mode;
@@ -221,6 +247,70 @@ classdef Stream < handle
 
             obj.open_device_();
 
+            % From here the stream claims to be running, so anything that
+            % fails before the timer exists -- a device error in the priming
+            % writes, the timer itself -- has to take that claim back.
+            % Without this it stayed IsRunning with no timer: silent, with a
+            % panel that said Stop, and a start() that returned at once.
+            try
+                obj.start_running_();
+            catch ME
+                obj.halt_();
+                rethrow(ME)
+            end
+        end
+
+        % -----------------------------------------------------------------
+        function stop(obj)
+            % stop() - Fade out and release the device.
+            % Returns once the fade has been written, so the caller does not
+            % have to wait on the timer.
+            if ~obj.IsRunning
+                obj.halt_();
+                return
+            end
+
+            % Retire the timer BEFORE writing the fade. The writes below
+            % block, and a blocked write lets the event queue dispatch the
+            % tick callback on top of us.
+            obj.kill_timer_();
+
+            obj.stopping_ = true;
+            obj.rampDir_  = -1;
+
+            % Write the fade-out synchronously: relying on the timer would
+            % race with a caller that deletes the object immediately after.
+            % A device error during the fade must still end in halt_(): the
+            % timer is already gone, so nothing else would ever clear
+            % IsRunning or release the device.
+            try
+                nFrames = ceil(obj.rampPos_ / obj.SamplesPerFrame) + 1;
+                for k = 1:nFrames
+                    if ~obj.IsRunning
+                        break
+                    end
+                    obj.write_frame_();
+                    if obj.rampPos_ <= 0
+                        break
+                    end
+                end
+            catch ME
+                stimgen.util.vprintf(0, 1, ...
+                    'continuous.Stream: the fade-out could not be written (%s); stopped without it.', ...
+                    ME.message);
+            end
+
+            obj.halt_();
+            stimgen.util.vprintf(1, 'continuous.Stream: stopped (%d underrun samples).', obj.Underruns);
+        end
+
+    end % methods (public)
+
+    % =====================================================================
+    methods (Access = private)
+
+        function start_running_(obj)
+            % start_running_() - The part of start() after the device is open.
             obj.Underruns = 0;
             obj.rampLen_  = max(1, round(obj.RampDuration * obj.SampleRate));
             obj.rampPos_  = 0;
@@ -257,45 +347,6 @@ classdef Stream < handle
         end
 
         % -----------------------------------------------------------------
-        function stop(obj)
-            % stop() - Fade out and release the device.
-            % Returns once the fade has been written, so the caller does not
-            % have to wait on the timer.
-            if ~obj.IsRunning
-                obj.halt_();
-                return
-            end
-
-            % Retire the timer BEFORE writing the fade. The writes below
-            % block, and a blocked write lets the event queue dispatch the
-            % tick callback on top of us.
-            obj.kill_timer_();
-
-            obj.stopping_ = true;
-            obj.rampDir_  = -1;
-
-            % Write the fade-out synchronously: relying on the timer would
-            % race with a caller that deletes the object immediately after.
-            nFrames = ceil(obj.rampPos_ / obj.SamplesPerFrame) + 1;
-            for k = 1:nFrames
-                if ~obj.IsRunning
-                    break
-                end
-                obj.write_frame_();
-                if obj.rampPos_ <= 0
-                    break
-                end
-            end
-
-            obj.halt_();
-            stimgen.util.vprintf(1, 'continuous.Stream: stopped (%d underrun samples).', obj.Underruns);
-        end
-
-    end % methods (public)
-
-    % =====================================================================
-    methods (Access = private)
-
         function open_device_(obj)
             % open_device_() - Create and validate the audioDeviceWriter.
             % Probes with a silent frame so an unsupported sample rate fails
@@ -409,27 +460,33 @@ classdef Stream < handle
         % -----------------------------------------------------------------
         function e = next_envelope_(obj, n)
             % next_envelope_(n) - Envelope gain for this frame, or [] if unused.
-            e = [];
-            if obj.envMode_ == "Off" || isempty(obj.env_)
+            % While a set_envelope crossfade is in progress the gain is the
+            % old envelope's blended into the new one's, sample by sample.
+            fading = obj.envXfadeRemain_ > 0 && ~isempty(obj.envPrev_);
+            unused = obj.envMode_ == "Off" || isempty(obj.env_);
+            if unused && ~fading
+                e = [];
                 return
             end
 
-            if obj.envMode_ == "Loop"
-                e = obj.read_loop_(obj.env_, obj.envPtr_, n);
-                obj.envPtr_ = obj.wrap_(obj.envPtr_, n, numel(obj.env_));
-            else % OneShot: unity until triggered, then a single pass
-                e = ones(1, n);
-                if obj.envArmed_
-                    k = min(n, numel(obj.env_) - obj.envPtr_ + 1);
-                    e(1:k) = obj.env_(obj.envPtr_:obj.envPtr_ + k - 1);
-                    obj.envPtr_ = obj.envPtr_ + k;
-                    if obj.envPtr_ > numel(obj.env_)
-                        obj.envArmed_ = false;
-                    end
+            [e, obj.envPtr_, obj.envArmed_] = stimgen.continuous.Stream.envelope_gain_( ...
+                obj.env_, obj.envPtr_, obj.envMode_, obj.envDepth_, obj.envArmed_, n);
+
+            if fading
+                p = obj.envPrev_;
+                [ep, p.ptr, p.armed] = stimgen.continuous.Stream.envelope_gain_( ...
+                    p.env, p.ptr, p.mode, p.depth, p.armed, n);
+                obj.envPrev_ = p;
+
+                u = min(1, (obj.envXfadeDone_ + (1:n)) ./ obj.envXfadeLen_);
+                e = ep + (e - ep) .* u;      % linear: these are gains, not signals
+
+                obj.envXfadeDone_   = obj.envXfadeDone_ + n;
+                obj.envXfadeRemain_ = max(0, obj.envXfadeRemain_ - n);
+                if obj.envXfadeRemain_ == 0
+                    obj.envPrev_ = [];
                 end
             end
-
-            e = 1 - obj.envDepth_ + obj.envDepth_ .* e;
         end
 
         % -----------------------------------------------------------------
@@ -455,6 +512,8 @@ classdef Stream < handle
             obj.rampDir_  = 0;
             obj.rampPos_  = 0;
             obj.inFrame_  = false;
+            obj.envXfadeRemain_ = 0;     % a crossfade does not outlive the stream
+            obj.envPrev_        = [];
 
             obj.release_device_();
         end
@@ -517,6 +576,33 @@ classdef Stream < handle
         function y = read_loop_(buf, ptr, n)
             % read_loop_(buf, ptr, n) - n samples from buf starting at ptr, wrapping.
             y = buf(mod(ptr - 1 + (0:n-1), numel(buf)) + 1);
+        end
+
+        function [g, ptr, armed] = envelope_gain_(env, ptr, mode, depth, armed, n)
+            % [g, ptr, armed] = envelope_gain_(env, ptr, mode, depth, armed, n)
+            % The gain one envelope state applies over the next n samples,
+            % and the state after them. Unity for "Off" or an empty buffer.
+            % One definition, read for the current envelope and, during a
+            % crossfade, for the one being left.
+            g = ones(1, n);
+            if mode == "Off" || isempty(env)
+                return
+            end
+            if mode == "Loop"
+                ptr = min(max(ptr, 1), numel(env));
+                g   = env(mod(ptr - 1 + (0:n-1), numel(env)) + 1);
+                ptr = mod(ptr - 1 + n, numel(env)) + 1;
+            elseif armed    % OneShot: unity until triggered, then a single pass
+                k = min(n, numel(env) - ptr + 1);
+                if k > 0
+                    g(1:k) = env(ptr:ptr + k - 1);
+                end
+                ptr = ptr + k;
+                if ptr > numel(env)
+                    armed = false;
+                end
+            end
+            g = 1 - depth + depth .* g;
         end
 
         function ptr = wrap_(ptr, n, len)

@@ -342,7 +342,9 @@ classdef StreamEngine < handle
                 obj.lastPlayed_ = s.PlayedSamples;
                 obj.lastUnderrun_ = s.UnderrunSamples;
                 obj.prevPlayedTick_ = s.PlayedSamples;
-                obj.begin_new_segment_("start", s.PlayedSamples);
+                if ~obj.begin_new_segment_("start", s.PlayedSamples)
+                    return      % a Clipping listener stopped the engine
+                end
                 obj.set_state_("Running", "");
                 if obj.opts_.AutoTimer, obj.start_timer(); end
             catch ME
@@ -365,7 +367,9 @@ classdef StreamEngine < handle
                 obj.lastPlayed_ = s.PlayedSamples;
                 obj.lastUnderrun_ = s.UnderrunSamples;
                 obj.prevPlayedTick_ = s.PlayedSamples;
-                obj.begin_new_segment_("resume", s.PlayedSamples);
+                if ~obj.begin_new_segment_("resume", s.PlayedSamples)
+                    return      % a Clipping listener stopped the engine
+                end
                 obj.set_state_("Running", "");
             catch ME
                 obj.fail_(ME);
@@ -585,9 +589,18 @@ classdef StreamEngine < handle
         end
 
         % ---- segments and the write-ahead ---- %
-        function begin_new_segment_(obj, reason, playedNow)
+        function started = begin_new_segment_(obj, reason, playedNow)
             % A new generator segment, its lead written, the output started
             % and its gate opened without a ramp (the generator owns the onset).
+            %
+            % started is false when the output was NOT started: writing the
+            % lead can report clipping, a Clipping listener may answer that
+            % with emergency_stop() (or stop()), and the engine is then in
+            % a terminal state with its output halted. Starting the output
+            % and opening the gate regardless -- what this did -- overrode
+            % the stop, and start()/resume() then set the state back to
+            % Running over it.
+            started = false;
             args = {};
             if ~isempty(obj.PlannedSamples)
                 args = {'Remaining', obj.PlannedSamples - (playedNow - obj.baseline_)};
@@ -608,8 +621,12 @@ classdef StreamEngine < handle
             obj.lowLeadActive_ = false;
             obj.lastLeadSamples_ = obj.write_ahead_(0, 0, Inf);
             obj.report_clipping_();
+            if any(obj.State == obj.Terminal)
+                return      % a listener stopped the engine: leave it stopped
+            end
             obj.output_.start();
             obj.output_.gate(true, 0);
+            started = true;
         end
 
         function wi = write_ahead_(obj, wi, pi, maxBlocks)
