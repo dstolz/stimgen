@@ -19,7 +19,10 @@ Source classes:
 
 - **Gapless, indefinite playback** through the sound card, driven by the stimulus object itself.
 - **Click-free parameter changes.** Editing `Frequency` (or any other parameter) while running
-  crossfades to the new waveform instead of restarting it.
+  crossfades to the new waveform instead of restarting it. The exception is `Fs`: an open
+  audio device keeps the rate it was opened at, so a change of sample rate fades out, reopens
+  the device at the new rate and fades in again. If the device will not open at that rate
+  the stream stays stopped and the log says why.
 - **Envelope modulation by another `StimType`.** Any stimulus object can act as the modulator; its
   waveform becomes a gain applied to the carrier, either looping continuously or fired one shot at a
   time.
@@ -152,6 +155,17 @@ itself no longer has an `EnvelopeOnly` switch.) `Hilbert` takes `abs(hilbert(x))
 carrier's. The envelope period therefore does not have to divide the carrier block length, and either
 can be changed without disturbing the other. In `"OneShot"` mode the carrier runs unmodulated until
 `trigger_envelope()` is called, which plays the envelope once and returns the gain to unity.
+
+
+A change of envelope source, mode or depth on a running stream is crossfaded over
+`CrossfadeDuration`, like a carrier change: the gain the old envelope would have applied is
+blended into the new one's.
+
+A new envelope source is built with `ApplyWindow` off. Its gate would be part of the envelope,
+and looped, the gain would dip to zero once per lap. It can be turned back on in **Edit
+Source**; a gated source in `"Loop"` mode, and a looping envelope whose end does not meet its
+beginning (a modulator whose `Duration` is not a whole number of its periods), are each
+logged once.
 
 ## Sample Rate
 

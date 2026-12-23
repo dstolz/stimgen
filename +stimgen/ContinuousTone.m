@@ -80,6 +80,7 @@ classdef ContinuousTone < stimgen.Tone & stimgen.continuous.Playable
             % equals sample 1 in phase, making the loop seam exact.
             cycles  = max(1, round(nBlock * freq / fsValue));
             fActual = cycles * fsValue / nBlock;
+            obj.assert_below_nyquist_(max(freq, fActual), "Frequency");
             obj.realizedFrequency_ = fActual;
 
             if abs(fActual - freq) > 1e-9

@@ -59,6 +59,8 @@ classdef SweptSine < stimgen.StimType
                       'StartFrequency (%.1f Hz) must be < StopFrequency (%.1f Hz)', f1, f2);
             end
 
+            obj.assert_below_nyquist_(f2, "Stop Frequency");
+
             switch obj.ChirpType
                 case "log-sine"
                     obj.Signal = obj.generate_log_sine_chirp_(t, f1, f2, T);

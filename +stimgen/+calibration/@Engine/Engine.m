@@ -361,8 +361,9 @@ classdef Engine < handle
         [info, diagnostics] = measure_conduction_delay(obj, options) % Measure speaker-to-mic conduction delay with a click probe.
         results = measure_background(obj, duration, repeatCount, options) % Capture and characterize the background with nothing presented.
         capture = play_and_capture(obj, signal, options) % Play an arbitrary waveform and return the microphone record aligned to it.
+        v = output_ceiling(obj) % Largest drive the rig reproduces: min(MaxOutputVoltage, adapter full scale).
         calibrate_tones(obj, freqs, repeatCount, options) % Build tone calibration LUT.
-        calibrate_clicks(obj, durs, repeatCount) % Build click calibration LUT.
+        calibrate_clicks(obj, durs, repeatCount, options) % Build click calibration LUT.
         calibrate_swept_sine(obj, duration, freqs, repeatCount, tailDuration) % Run swept-sine calibration.
         design_filter(obj, source, options) % Design equalization filter from a frequency LUT.
         results = test_filter(obj, options) % Verify the designed filter flattens the measured response.
@@ -534,6 +535,7 @@ classdef Engine < handle
             args.Elapsed    = obj.run_elapsed_();
 
             metrics = obj.live_metrics_();
+            recordClipped = metrics.clipping;
             for k = 1:2:numel(varargin)
                 if strcmp(varargin{k}, 'Metrics')
                     metrics = obj.merge_struct_(metrics, varargin{k+1});
@@ -541,6 +543,9 @@ classdef Engine < handle
                     args.(varargin{k}) = varargin{k+1};
                 end
             end
+            % A caller that judged its own segment (one burst of a train)
+            % adds to the whole-record verdict, it does not replace it.
+            metrics.clipping = logical(metrics.clipping) || recordClipped;
             args.Metrics = metrics;
 
             nv = namedargs2cell(args);
@@ -634,6 +639,7 @@ classdef Engine < handle
             c = struct( ...
                 'ReferenceLevel',    obj.ReferenceLevel, ...
                 'MicSensitivity',    obj.MicSensitivity, ...
+                'MicSensitivityKnown', obj.MicSensitivityKnown, ...
                 'NormativeValue',    obj.NormativeValue, ...
                 'ExcitationVoltage', obj.ExcitationVoltage, ...
                 'MaxOutputV',        obj.output_ceiling_(), ...
@@ -644,8 +650,13 @@ classdef Engine < handle
         function m = live_metrics_(obj)
             % Scalars derivable from the response record alone. Clipping is
             % judged by estimate_headroom_, the same test whose verdict is
-            % stored in the calibration metrics, so the warning on screen and
-            % the flag in the saved file cannot disagree.
+            % stored in the calibration metrics -- over the WHOLE record
+            % here. A sweep that judges each burst of a train on its own
+            % (the flat-top test is relative to the segment it is given, so
+            % a burst can trip it where the record, diluted by the gaps,
+            % does not) passes that burst's verdict in its Metrics, and
+            % live_snapshot_ ORs the two: what is stored as clipped is then
+            % always shown as clipped.
             m = stimgen.calibration.LiveUpdate.default_metrics();
             % The response panel draws its clipping rails at the input's
             % range, the ceiling the response is actually judged against.
@@ -722,8 +733,11 @@ classdef Engine < handle
         [lag, atBound, curve] = align_response_(obj, x, y, maxLag) % Bulk acquisition delay by cross-correlation.
         [exBurst, rsBurst, rsSteady, steadySpan] = extract_burst_(obj, x, response, s, lag) % Cut one scheduled burst from an excitation/response pair.
         [name, lut] = resolve_tone_lut_(obj) % Which LUT serves tone lookups, and its contents.
-        [spl_db, voltage] = compute_spl_voltage_(obj, measurement, mode) % Convert measurement to SPL and normative voltage.
+        [spl_db, voltage] = compute_spl_voltage_(obj, measurement, mode, excitationV) % Convert measurement to SPL and normative voltage.
         [noiseFloorDb, snrDb] = estimate_noise_snr_(obj, y, fs, toneFreq) % Estimate noise floor and SNR.
+        snrDb = click_snr_(obj, excitation, response) % A click's peak over the peak of its record's noise.
+        check_sweep_start_(obj, what, excV) % Refuse a drive above the ceiling; say when the mic sensitivity is unmeasured.
+        report_sweep_clipping_(obj, what, h) % Log a committed sweep's clipping flags.
         results = analyze_background_(obj, records, fs, options) % Reduce silent records to the background analysis.
         [thdDb, h2Db, h3Db] = estimate_harmonics_(obj, y, fs, fundamentalFreq) % Estimate THD and harmonic levels.
         A = analyze_sweep_response_(obj, x, y, fs, sweep) % Full swept-sine analysis from one deconvolution.
@@ -735,7 +749,7 @@ classdef Engine < handle
         g = harmonic_geometry_(obj, sweep, maxOrder) % Where the harmonic products wrap, and where the linear response ends.
         y = zero_phase_bandpass_(obj, x, filt) % filtfilt padded to the filter's own settling time.
         r = estimate_reflections_(obj, h, fs, loc, maxCount) % Discrete arrivals after the direct sound.
-        d = decay_times_(obj, h, fs, noisePower) % Schroeder EDC, EDT/T20/T30.
+        d = decay_times_(obj, h, fs, noisePower, inrDb) % Schroeder EDC, EDT/T20/T30.
         out = smooth_to_log_grid_(obj, fax, vals, grid, fracOct, mode) % Fractional-octave average onto a log grid.
         stats = repeatability_stats_(obj, values) % Summarize repeatability statistics.
         m = estimate_headroom_(obj, excitation, response) % Estimate clipping and headroom margins.

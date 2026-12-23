@@ -54,8 +54,10 @@ if isfield(o, 'FrequencyRange') && numel(o.FrequencyRange) == 2
     h.BandLo.Value = sprintf('%.10g', o.FrequencyRange(1));
     h.BandHi.Value = sprintf('%.10g', o.FrequencyRange(2));
 else
-    h.BandLo.Value = '';
-    h.BandHi.Value = '';
+    % No band set. An end typed on its own is still shown, so the other can
+    % be typed after it (read_controls_ keeps it in BandDraft_).
+    h.BandLo.Value = draft_text_(obj.BandDraft_(1));
+    h.BandHi.Value = draft_text_(obj.BandDraft_(2));
 end
 h.BandLo.Enable = on_off_(idle);
 h.BandHi.Enable = on_off_(idle);
@@ -87,5 +89,15 @@ if tf
     s = 'on';
 else
     s = 'off';
+end
+end
+
+
+function t = draft_text_(v)
+% A half-entered band end as field text; blank when there is none.
+if isfinite(v)
+    t = sprintf('%.10g', v);
+else
+    t = '';
 end
 end

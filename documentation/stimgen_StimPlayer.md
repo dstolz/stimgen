@@ -144,7 +144,7 @@ in the inspector guide for what each view shows.
 ```matlab
 sp = stimgen.StimPlayer;
 sp.open_stim(stimgen.Tone('Frequency', 4000, 'SoundLevel', 70));
-sp.load_calibration_('rigB.esgc');       % or Calibration > Load Calibration
+% Calibration > Load Calibration (Ctrl+K), choosing rigB.esgc
 sp.CaptureAdapter = stimgen.calibration.WindowsSoundCardAdapter(SampleRate=96000);
 rec = sp.capture_stim;                   % or press the microphone button
 ```
@@ -295,6 +295,11 @@ regenerates the signal inside a `PostSet` listener, where MATLAB downgrades an
 error to a warning and keeps the stale signal, so `apply_fs_to_bank_()` calls
 `update_signal` again where the failure is catchable. This is the same
 assign-then-rebuild pattern the parameter editor uses in `set_prop_`.
+
+
+An object added with `open_stim` is set to the player's rate as it is opened (logged when it
+was built at another), and a Run refuses an item whose rate differs from the session's
+(`stimgen:StimPlayer:RunRateMismatch`) rather than play it at the wrong pitch.
 
 ### Parameter editor panel
 
@@ -499,6 +504,11 @@ can change the answer: loading a calibration, adding, duplicating or removing
 bank items, loading a bank, switching the preview output, and every parameter
 edit (toggling **Apply Calibration** changes how many items apply it).
 
+
+Loading a bank whose calibrated items all carry the same calibration makes it the player's
+own, so an item added afterwards is calibrated too. When not every item applies a
+calibration the label counts them (`Cal: embedded 2/3`) and turns amber.
+
 ## Hiding session controls (host takeover)
 
 An interfacing application that owns the session itself can hide the controls
@@ -637,6 +647,12 @@ stim = stimgen.StimType.fromStruct(L.Bank.Items{L.StimOrder(k)}.StimObj);
 stim.VariantReselectOnUpdate = false;
 stim.set_variant_index(L.StimVariant(k));         % the same waveform again
 ```
+
+
+`StimOrderTime` and the ISI are timed on a monotonic clock (`tic`/`toc`) started with the run,
+so a daylight-saving change or a clock synchronization during a session does not move them;
+`RunInfo.StartedAt` is the one wall-clock stamp. A trial is in the log only if its trigger
+was written: when that write fails the row is removed before the session stops.
 
 ### Pause and resume
 
@@ -782,6 +798,17 @@ all and **Cancel** (the default) abandons the run without changing anything:
 `playback_control("Run")` shows the same dialog, so a host driving the
 session programmatically is asked too. `"Run"` while a session is already
 running is refused rather than restarting it.
+
+Two things are checked at every buffer load rather than listed here, because
+they depend on the combination being loaded: a waveform peaking beyond the
+output range (`StimType.OutputRangeVolts`, ±10 V) and a stimulus with no
+waveform at all (one whose generation failed). Either stops the run, with
+`stimgen:StimPlayer:RunVoltageOutOfRange` or `stimgen:StimPlayer:RunSignalEmpty`,
+before the buffer is written: the converter would clip the first, and the log
+would record both at the level requested. A level series therefore has to fit
+the range at its highest level. (`apply_calibration` warns when it generates
+such a waveform; it used to judge the table voltage of a sine, which an
+rms-normalized noise exceeds several times over at its peak.)
 
 ## Saving and loading banks
 

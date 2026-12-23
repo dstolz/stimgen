@@ -20,6 +20,17 @@ classdef WindowsSoundCardAdapter < stimgen.calibration.HwAdapter
     % See also: audioPlayerRecorder, stimgen.calibration.HwAdapter,
     %           stimgen.calibration.Engine
 
+    properties (SetAccess = private)
+        % Samples the device reported dropped during the last
+        % play_and_record: UnderrunSamples (output starved: silence was
+        % played inside the excitation) and OverrunSamples (input not read
+        % in time: samples are missing from the record). Both 0 for a clean
+        % acquisition. The gap before the first frame is not counted: the
+        % stream idles between acquisitions, and that idle time is reported
+        % as an underrun by the first call after it.
+        LastDropout (1,1) struct = struct('UnderrunSamples', 0, 'OverrunSamples', 0)
+    end
+
     properties (Access = private)
         Fs_ (1,1) double
         Device_ (1,1) string
@@ -137,6 +148,10 @@ classdef WindowsSoundCardAdapter < stimgen.calibration.HwAdapter
             nsamps = numel(playSignal);
             rec = zeros(nsamps, 1);
 
+            nUnder = 0;
+            nOver  = 0;
+            firstFrame = true;
+
             k = 1;
             while k <= nsamps
                 i2 = min(k + obj.SamplesPerFrame_ - 1, nsamps);
@@ -146,11 +161,18 @@ classdef WindowsSoundCardAdapter < stimgen.calibration.HwAdapter
                 outFrame(1:frameLen) = playSignal(k:i2);
 
                 try
-                    inFrame = obj.Apr_(outFrame);
+                    [inFrame, under, over] = obj.Apr_(outFrame);
                 catch ME
                     error('stimgen:calibration:WindowsSoundCardAdapter:streamFailure', ...
                         'Audio stream failed during play_and_record: %s', ME.message);
                 end
+                % The counts were discarded, so a dropout inside a sweep or a
+                % capture entered the record with nothing to show for it.
+                if ~firstFrame
+                    nUnder = nUnder + double(under);
+                    nOver  = nOver + double(over);
+                end
+                firstFrame = false;
 
                 if size(inFrame, 2) < obj.InputChannel_
                     error('stimgen:calibration:WindowsSoundCardAdapter:badInputChannel', ...
@@ -165,6 +187,16 @@ classdef WindowsSoundCardAdapter < stimgen.calibration.HwAdapter
             if any(~isfinite(rec))
                 error('stimgen:calibration:WindowsSoundCardAdapter:nonFiniteData', ...
                     'Recorded response contains non-finite values. Check device configuration.');
+            end
+
+            obj.LastDropout = struct('UnderrunSamples', nUnder, 'OverrunSamples', nOver);
+            if nUnder > 0 || nOver > 0
+                stimgen.util.vprintf(0, 1, ...
+                    ['Sound card dropout during play_and_record: %d sample(s) underrun ' ...
+                     '(silence inside the excitation), %d overrun (missing from the ' ...
+                     'record), in %d samples. This acquisition is not a clean one: ' ...
+                     'repeat it, and raise SamplesPerFrame or close other audio ' ...
+                     'applications if it recurs.'], nUnder, nOver, nsamps);
             end
 
             response = rec.';

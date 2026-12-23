@@ -273,6 +273,13 @@ if isfield(m, 'clipping_headroom')
         out(end+1,1) = field_("  Input headroom", sprintf('%.1f dB below full scale', ...
             h.responseHeadroomDb));
     end
+    % The drive, as well as what came back: an excitation above the output
+    % ceiling was flagged in the file and shown nowhere.
+    if isfield(h, 'excitationClippingLikely') && any(h.excitationClippingLikely)
+        out(end+1,1) = field_("  Output headroom", sprintf( ...
+            'EXCITATION ABOVE THE CEILING -- peak %.4g V against %.4g V', ...
+            h.excitationPeakV, h.assumedFullScaleV));
+    end
 end
 end
 
@@ -402,8 +409,17 @@ end
 d = calData.filterDesign;
 out(end+1,1) = sprintf('Equalization filter -- %d taps from the %s table', ...
     d.numCoefficients, d.source);
-out(end+1,1) = field_("  Correction", sprintf('%.1f dB span over %.10g to %.10g Hz', ...
-    d.correctionDb, d.frequencyRange(1), d.frequencyRange(2)));
+if isfield(d, 'realizedCorrectionDb') && isfinite(d.realizedCorrectionDb)
+    % Both: what was asked of the taps and what they do. A short filter
+    % realizes a fraction of its specification.
+    out(end+1,1) = field_("  Correction", sprintf( ...
+        '%.1f dB span specified, %.1f dB realized (worst departure %.1f dB), %.10g to %.10g Hz', ...
+        d.correctionDb, d.realizedCorrectionDb, d.fitErrorDb, ...
+        d.frequencyRange(1), d.frequencyRange(2)));
+else
+    out(end+1,1) = field_("  Correction", sprintf('%.1f dB span specified over %.10g to %.10g Hz', ...
+        d.correctionDb, d.frequencyRange(1), d.frequencyRange(2)));
+end
 out(end+1,1) = field_("  Group delay", sprintf('%d samples at %.10g Hz', ...
     calData.filterGrpDelay, d.sampleRate));
 out(end+1,1) = field_("  Designed", string(datetime(d.designedOn, Format='dd-MMM-yyyy HH:mm')));

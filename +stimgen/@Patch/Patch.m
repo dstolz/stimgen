@@ -81,6 +81,7 @@ classdef Patch < stimgen.StimType & dynamicprops
         paramListeners_ = {};                 % parallel PostSet listeners
         rebuilding_     (1,1) logical = false;
         lastOutputs_    = {};                 % per-node waveform from the last render
+        renderRecord_   = [];                 % what the last render drew, per node (generation_record)
     end
 
     methods
@@ -187,6 +188,7 @@ classdef Patch < stimgen.StimType & dynamicprops
         edit_graph(obj)                                       % propMeta button: open the patch editor
         update_signal(obj)                                    % Render the graph into Signal
         text = current_parameter_summary(obj)                 % Non-default parameter summary
+        rec = generation_record(obj)                          % Base record plus what each node drew
     end
 
     % --- Protected external method declarations ---

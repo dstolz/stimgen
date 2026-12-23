@@ -5,9 +5,9 @@ function failures = apply_fs_to_bank_(obj)
 %
 % The regeneration triggered by the assignment runs inside a
 % PostSet listener, where MATLAB downgrades an error to a warning
-% and leaves the old signal in place. update_signal is therefore
-% called again here, where a failure is catchable — the same
-% assign-then-rebuild pattern the parameter editor uses.
+% (the failed item is left with no signal). update_signal is
+% therefore called again here, where a failure is catchable — the
+% same assign-then-rebuild pattern the parameter editor uses.
 %
 % Returns:
 %   failures - (:,1) string, one "Name: reason" per item that

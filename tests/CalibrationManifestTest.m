@@ -64,6 +64,25 @@ classdef CalibrationManifestTest < matlab.unittest.TestCase
             testCase.verifyError(@() b.add_equipment_set(bad), 'stimgen:calibration:manifest:unknownEquipmentField');
         end
 
+        function aGainIsANumber(testCase)
+            % A gain typed as text was kept as text and later compared as
+            % its character codes: '5' as 53 dB, and '20' as two numbers.
+            norm = @stimgen.calibration.manifest.equipment_normalize;
+            e = struct('playback', struct('amplifier', struct('gainDb', '20')));
+            es = norm(e);
+            testCase.verifyEqual(es.playback.amplifier.gainDb, 20);
+            e.playback.amplifier.gainDb = "-6.5";
+            es = norm(e);
+            testCase.verifyEqual(es.playback.amplifier.gainDb, -6.5);
+            for bad = {'20 dB', [10 20], 'high'}
+                e.playback.amplifier.gainDb = bad{1};
+                testCase.verifyError(@() norm(e), ...
+                    'stimgen:calibration:manifest:badEquipmentValue');
+            end
+            p = struct('measurement', struct('preamplifier', struct('gainDb', 'x')));
+            testCase.verifyError(@() norm(p), 'stimgen:calibration:manifest:badEquipmentValue');
+        end
+
         function noSubjectOrAnimalAnywhere(testCase)
             [b, ~] = testCase.populated_();
             m = jsondecode(fileread(b.ManifestFile));
@@ -117,9 +136,15 @@ classdef CalibrationManifestTest < matlab.unittest.TestCase
             testCase.verifyEqual(report.Files(1).FileStatus, "missing");
             testCase.verifyEqual(c.Records(1).State, r.State);
             testCase.verifyError(@() c.load_calibration(r.CalibrationId), 'stimgen:calibration:Batch:fileMissing');
+            % A calibration whose file is gone cannot be passed: a pass would
+            % supersede the location's earlier Verified record and leave it
+            % with nothing to play from. It can still be failed.
             c.begin_verification(r.CalibrationId);
-            c.verify(r.CalibrationId, Outcome="passed", Method="operator-attestation");
-            testCase.verifyError(@() c.select(r.CalibrationId), 'stimgen:calibration:Batch:fileMissing');
+            testCase.verifyError(@() c.verify(r.CalibrationId, Outcome="passed", ...
+                Method="operator-attestation"), 'stimgen:calibration:Batch:fileMissing');
+            testCase.verifyEqual(c.record(r.CalibrationId).State, "VerificationPending");
+            rec = c.verify(r.CalibrationId, Outcome="failed", Method="operator-attestation");
+            testCase.verifyEqual(rec.State, "Failed");
         end
 
         function changedFileFlaggedAndRefusedByDefault(testCase)
@@ -136,8 +161,13 @@ classdef CalibrationManifestTest < matlab.unittest.TestCase
             c = stimgen.calibration.Batch.load(folder);
             [~, info] = c.load_calibration(r.CalibrationId);
             testCase.verifyFalse(info.ChecksumVerified);
+            % Passing it needs the same explicit override select does.
             c.begin_verification(r.CalibrationId);
-            c.verify(r.CalibrationId, Outcome="passed", Method="operator-attestation");
+            testCase.verifyError(@() c.verify(r.CalibrationId, Outcome="passed", ...
+                Method="operator-attestation"), 'stimgen:calibration:Batch:checksumMismatch');
+            testCase.verifyEqual(c.record(r.CalibrationId).State, "VerificationPending");
+            c.verify(r.CalibrationId, Outcome="passed", Method="operator-attestation", ...
+                AllowChecksumMismatch=true);
             testCase.verifyError(@() c.select(r.CalibrationId), 'stimgen:calibration:Batch:checksumMismatch');
             sel = c.select(r.CalibrationId, AllowChecksumMismatch=true);
             testCase.verifyFalse(sel.ChecksumVerified);

@@ -141,7 +141,11 @@ The response is then cut back to the stimulus's own time base using the delay me
 from the record itself, which is what puts the two waveforms on one axis.
 
 `Repeats` above 1 averages several acquisitions, each aligned on its own measured delay
-first, so a latency that shifts between records does not smear the average. Note that
+first, so a latency that shifts between records does not smear the average. The first
+acquisition is aligned on the largest correlation peak of either sign (a rig may invert),
+and the later ones on the largest peak of that same sign: for a tone, the lag half a
+period away correlates as strongly with the opposite sign, and acquisitions aligned half
+a period apart would cancel in the average instead of adding. Note that
 averaging lowers the noise on the response but not on the noise floor it is compared
 with, so the reported SNR becomes pessimistic by up to `10*log10(Repeats)` dB. The result
 warns when this applies. At the default of one acquisition the two agree exactly.
@@ -177,7 +181,8 @@ For a periodic stimulus the peak is ambiguous to within one period — a steady 
 correlates almost as well 12 samples out as on the nose. That is a real ambiguity rather
 than an error, and it is harmless: every level and spectrum is computed over the whole
 span, where a shift of one period compares like with like. Only the waveform plot can
-show it, as a phase offset. `capture.align_quality` reports how unambiguous the peak was;
+show it, as a phase offset. (With `Repeats` above 1 every acquisition is held to the
+polarity the first one was aligned on, so they cannot land half a period apart.) `capture.align_quality` reports how unambiguous the peak was;
 it sits near 2 for a sustained tone **by nature, not by fault**, so it is a diagnostic
 rather than a pass/fail.
 
@@ -223,6 +228,11 @@ that produced the current signal **without** selecting a new one. `selected_valu
 not be used, because outside a variant cycle it reselects — asking would change the
 answer.
 
+
+A run that steps to the next combination drops the previous combination's result before it
+captures, as choosing a variant by hand does. If the capture then fails or is stopped, the
+window shows the new variant with no result, not the old one's numbers beside it.
+
 ## Results
 
 `run` returns, and leaves on the object, a struct:
@@ -244,6 +254,23 @@ own context rather than a reference to it.
 
 `save_screenshot` writes the whole window — both plots and the table — to an image, for
 the cases where the picture is the evidence.
+
+
+`results.stimulus` also carries `expected_offset_db` and `expected_level_db`: a modulation of a
+background (`BackgroundAM`, `BackgroundGap`, `BackgroundFM`) is built to measure a known amount
+from the level it names, and the error is taken against where it should land. The result
+table shows the offset and the expected level whenever the offset is not zero.
+
+`results.measured.snr_db` is measured the way the level is, and `snr_basis` says which: rms
+over the noise's rms for an rms or spectral level, peak over the noise's peak for a level
+measured at the peak (a click). `dc_offset_v` is the input's DC offset over the silence before
+the stimulus. The noise floor, the SNR and the broadband level are taken about the mean and
+exclude it; a level measured at the peak includes it, as the click table does unless the
+engine AC-couples its records.
+
+The noise-floor trace on the spectrum plot is the density of that silence over the bin width
+of the recording's own spectrum, so it sits where the floor is under the recording whatever
+the two records' lengths.
 
 ## The warnings
 

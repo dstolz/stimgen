@@ -27,7 +27,7 @@
     "VariantSelectionMode": "Serial = table order; ShuffleUniform = random; ShuffleLeastUsed = random, least-presented first; CustomSelector = custom class.",
     "VariantCombinationMode": "Cartesian = all combinations; PairwiseStrict = element-wise, equal length; PairwiseScalarExpand = element-wise with scalar repeat.",
     "VariantSelectorClass": "Custom variant selector class name. Used only when Selection Mode is CustomSelector.",
-    "VariantReselectOnUpdate": "Reselect variant every update. Off: variant fixed until manually stepped with < / >.",
+    "VariantReselectOnUpdate": "On: reading a varying parameter between updates also selects the next variant. Off: only generating the waveform (Run, an edit, update_signal) selects one. Neither pins a variant; use < / > for that.",
     "Background": "Ongoing sound this stimulus is embedded in by a presenter that plays one continuously (tone in noise). None = presented in quiet. The waveform itself is unchanged; Play auditions the stimulus in its background.",
     "BackgroundLevel": "Level of the background in dB SPL (rms), independent of Sound Level. Vectorizable, but a presenter plays one background per run, so a series made here runs blocked. Requires loaded calibration.",
     "BackgroundHighPass": "Lower -6 dB edge of the background noise band in Hz. Vectorizable.",
@@ -202,7 +202,7 @@
     "EditGraph": "Open the patch editor: add components, connect one node's output to another's parameter, pick the output.",
     "CalibrationMode": "Filtered = spectrum equalized (best for broadband or mixed patches); Tone = no EQ, level at Anchor Freq; None = normalize only.",
     "AnchorFrequency": "Calibration reference frequency in Tone mode. 0 = the highest-frequency oscillator or sweep feeding the output, else the spectral centroid.",
-    "LevelReference": "Statistic Sound Level refers to: absmax (largest magnitude, right for tones), rms (noise and mixtures), peak (largest positive excursion).",
+    "LevelReference": "Statistic Sound Level refers to: absmax (largest magnitude, right for tones), rms (noise and mixtures), peak (largest excursion of either sign; the level is then a peak-equivalent one, dB peSPL).",
 
     "Constant_Value": "The constant level. Modulatable, so several modulators can be summed here before driving one parameter.",
 
@@ -369,7 +369,7 @@
     "BtnTestTones": "Step 3: Verify tone table. Play at table voltages, compare returned vs requested levels. Tests midway between calibrated frequencies (interpolation test).",
     "BtnTestClicks": "Verify click table. Play at table voltages, compare returned vs requested peak levels. Tests midway between calibrated durations.",
     "BtnFilter": "Step 4 (optional): Design equalization filter. Opens in fvtool.",
-    "BtnTestFilter": "Step 5 (optional): Empirically verify designed filter. Tone design tested with discrete tones; swept sine tested with sweep + filtered sweep.",
+    "BtnTestFilter": "Step 5 (optional): Empirically verify the designed filter, whichever table it was designed from: a sweep is played raw and again through the filter, and the ripple of the two is compared.",
     "BtnCopyFilter": "Copy FIR coefficients to clipboard (one per line, full precision) for RPvds, spreadsheet, or other use. Realization rate in status bar.",
     "FilterLevelReference": "Output level for 1 V RMS white-noise input at unity gain after filter. Scale factor (x) for Normative Value. Hardware gain = 10^((level−Normative Value)/20) × scale. Recomputed per filter design. Anchor hardware to scale OR to this level, never both — the two are one correction.",
     "BtnDelay": "Measure conduction delay standalone via embedded click. Reports air path at 343 m/s. No reference or calibration table needed. Not consumed by subsequent measurements.",

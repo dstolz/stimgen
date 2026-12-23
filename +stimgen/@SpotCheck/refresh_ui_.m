@@ -170,6 +170,15 @@ lu = stimgen.SpotCheck.level_unit_(r);
 rows(end+1, :) = {'— Level —', ''};
 if isfinite(r.measured.level_error_db)
     rows(end+1, :) = {['Requested (' lu ')'], num_(r.stimulus.requested_level_db, '%.1f')};
+    off = 0;
+    if isfield(r.stimulus, 'expected_offset_db') && isfinite(r.stimulus.expected_offset_db)
+        off = r.stimulus.expected_offset_db;
+    end
+    if abs(off) >= 0.005
+        % The error below is against this, not against the request.
+        rows(end+1, :) = {'Offset by construction (dB)', num_(off, '%+.2f')};
+        rows(end+1, :) = {['Expected (' lu ')'], num_(r.stimulus.requested_level_db + off, '%.1f')};
+    end
     rows(end+1, :) = {['Measured (' lu ')'],  num_(r.measured.level_db_spl, '%.1f')};
     rows(end+1, :) = {'Error (dB)',         num_(r.measured.level_error_db, '%+.2f')};
 else
@@ -178,7 +187,11 @@ else
 end
 rows(end+1, :) = {'Measured as',        char(r.stimulus.level_reference)};
 rows(end+1, :) = {'Noise floor (dB SPL)', num_(r.measured.noise_db_spl, '%.1f')};
-rows(end+1, :) = {'SNR (dB)',           num_(r.measured.snr_db, '%.1f')};
+snrLabel = 'SNR (dB)';
+if isfield(r.measured, 'snr_basis') && strlength(r.measured.snr_basis) > 0
+    snrLabel = sprintf('SNR (dB, %s)', r.measured.snr_basis);
+end
+rows(end+1, :) = {snrLabel,             num_(r.measured.snr_db, '%.1f')};
 
 rows(end+1, :) = {'— Recording —', ''};
 rows(end+1, :) = {'RMS (V)',            num_(r.measured.rms_v, '%.5g')};

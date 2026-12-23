@@ -1,4 +1,4 @@
-function calibrate_clicks(obj, durs, repeatCount)
+function calibrate_clicks(obj, durs, repeatCount, options)
 % calibrate_clicks(obj)
 % calibrate_clicks(obj, durs)
 % calibrate_clicks(obj, durs, repeatCount)
@@ -17,11 +17,23 @@ function calibrate_clicks(obj, durs, repeatCount)
 %          (default: 10-point octave series, 10 us .. 5.12 ms)
 %   repeatCount - (1,1) double positive integer number of
 %                 measurements to average per duration
+%   RecordDuration - (1,1) double length of each record in seconds (default
+%                    0.05). The click is played 10 ms in, so the record
+%                    holds the response only if the rig's round-trip latency
+%                    is under RecordDuration less 10 ms and the click.
+%                    Raise it for a device with more latency than that; a
+%                    click that is not in the record is refused (below).
 arguments
     obj
     durs (1,:) double = []
     repeatCount (1,1) double {mustBeInteger,mustBePositive,mustBeFinite} = 1
+    options.RecordDuration (1,1) double {mustBeFinite, ...
+        mustBeGreaterThan(options.RecordDuration, 0.02)} = 0.05
 end
+
+% A response whose peak does not stand this far above the peak its record's
+% own noise would reach (click_snr_) is not a measured click.
+MIN_CLICK_SNR_DB = 6;
 obj.assert_adapter_();
 obj.reset_cancel_();
 fs = obj.Fs;
@@ -65,7 +77,8 @@ end
 % update_signal -- downgraded under the listener to one warning per property
 % assigned here -- until the first real duration lands.
 so = stimgen.ClickTrain('Fs', fs, 'ClickDuration', durs(1), ...
-    'Duration', 0.05, 'Rate', 1, 'WindowFcn', "", 'OnsetDelay', 0.01);
+    'Duration', options.RecordDuration, 'Rate', min(1, 1 / (2 * options.RecordDuration)), ...
+    'WindowFcn', "", 'OnsetDelay', 0.01);
 
 n          = numel(durs);
 click_data = obj.empty_table_(n);
@@ -80,6 +93,14 @@ clickHeadroomAll = repmat(stimgen.calibration.Engine.empty_headroom_(), repeatCo
 % Axis metadata for the live table; identical on every update of this run.
 axisMeta = {'XLabel', "click duration (\mus)", 'XScale', "log", 'XFactor', 1e6};
 
+% The drive for this whole sweep, read once. ExcitationVoltage is a setting,
+% and the engine pumps the event queue between measurements (throw_if_cancelled_),
+% so a host can change it while the sweep runs. Every excitation is played at
+% this value and every point is solved from it; a change made meanwhile
+% applies to the next sweep.
+excV = obj.ExcitationVoltage;
+obj.check_sweep_start_("click", excV);
+
 obj.begin_run_();
 obj.emit_live_("click", "start", 'Table', click_data, 'Total', n, ...
     'RepeatTotal', repeatCount, axisMeta{:});
@@ -91,7 +112,7 @@ try
         so.ClickDuration = durs(i);
         so.update_signal();
 
-        y = obj.ExcitationVoltage .* so.Signal;
+        y = excV .* so.Signal;
         obj.ExcitationSignal = y;
 
         m = 0;
@@ -101,7 +122,12 @@ try
             m = m + mRep;
             clickMeasAll(rep, i) = mRep;
             response = obj.ResponseSignal;
-            [clickNoiseFloorAll(rep, i), clickSnrAll(rep, i)] = obj.estimate_noise_snr_(response, fs, nan);
+            % The noise floor is the record's spectral median, as for the
+            % other tables. The SNR is not taken from that spectrum: with no
+            % tone to look for, estimate_noise_snr_ returns how peaked the
+            % spectrum is, which says nothing about a click (see click_snr_).
+            clickNoiseFloorAll(rep, i) = obj.estimate_noise_snr_(response, fs, nan);
+            clickSnrAll(rep, i) = obj.click_snr_(y, response);
             clickHeadroomAll(rep, i) = obj.estimate_headroom_(y, response);
 
             % Publish the running average rather than waiting for the point to
@@ -114,7 +140,7 @@ try
                 'Progress', ((i - 1) * repeatCount + rep) / (n * repeatCount));
             if obj.ShowLivePlots
                 mAvg = mean(clickMeasAll(1:rep, i), 'omitnan');
-                [splRep, voltRep] = obj.compute_spl_voltage_(mAvg, "peak");
+                [splRep, voltRep] = obj.compute_spl_voltage_(mAvg, "peak", excV);
                 click_data.measurement(i) = mAvg;
                 click_data.spl_db(i)      = splRep;
                 click_data.voltage(i)     = voltRep;
@@ -126,8 +152,25 @@ try
                                       'snr_db', clickSnrAll(rep, i)));
             end
         end
+        % The level is the record's peak, whatever that peak is. If the
+        % click is not in the record -- the rig's latency carried it past
+        % the end, or nothing came back at all -- the peak is the noise's,
+        % and it used to be stored as the click's level and solved into a
+        % voltage. Refuse instead; the abort below leaves any earlier table
+        % as it was.
+        snrPoint = mean(clickSnrAll(:, i), 'omitnan');
+        if isfinite(snrPoint) && snrPoint < MIN_CLICK_SNR_DB
+            error('stimgen:calibration:Engine:noClickResponse', ...
+                ['No response to the %.4g us click stands out of its record''s noise ' ...
+                 '(peak %.1f dB over the noise''s; %g dB is the least taken as a click). ' ...
+                 'Either the response did not come back -- check the speaker, the ' ...
+                 'microphone and ExcitationVoltage -- or the rig''s latency carried it ' ...
+                 'past the end of the %.0f ms record: raise RecordDuration.'], ...
+                durs(i) * 1e6, snrPoint, MIN_CLICK_SNR_DB, options.RecordDuration * 1e3);
+        end
+
         m = m ./ repeatCount;
-        [spl, volt] = obj.compute_spl_voltage_(m, "peak");
+        [spl, volt] = obj.compute_spl_voltage_(m, "peak", excV);
 
         click_data.measurement(i) = m;
         click_data.spl_db(i)      = spl;
@@ -141,7 +184,7 @@ catch ME
 end
 
 cd_out = obj.commit_cal_data_();
-clickSensitivity = click_data.spl_db(:) - 20*log10(max(obj.ExcitationVoltage, eps));
+clickSensitivity = click_data.spl_db(:) - 20*log10(max(excV, eps));
 clickRepeatability = obj.repeatability_stats_(clickMeasAll);
 clickHeadroom = obj.aggregate_headroom_(clickHeadroomAll(:));
 clickNoiseFloor = mean(clickNoiseFloorAll, 1, 'omitnan');
@@ -156,6 +199,9 @@ cd_out.click = struct( ...
     'spl_db',      click_data.spl_db(:), ...
     'voltage',     click_data.voltage(:), ...
     'normative_db', obj.NormativeValue, ...
+    'mic_sensitivity', obj.MicSensitivity, ...
+    'mic_sensitivity_known', obj.MicSensitivityKnown, ...
+    'measured_on', datetime('now'), ...
     'metrics', struct( ...
         'calibrated_level_sensitivity_db_per_v', clickSensitivity, ...
         'noise_floor_db', clickNoiseFloor(:), ...
@@ -166,6 +212,7 @@ cd_out = obj.drop_stale_dependents_(cd_out, "click");
 obj.CalibrationData = cd_out;
 obj.CalibrationTimestamp = datetime('now');
 obj.stamp_measurement_();
+obj.report_sweep_clipping_("click", clickHeadroom);
 
 click_data.sd_db = obj.level_sd_db_(clickMeasAll);
 obj.emit_live_("click", "done", 'Table', click_data, ...

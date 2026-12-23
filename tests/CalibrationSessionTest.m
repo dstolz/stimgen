@@ -98,6 +98,36 @@ classdef CalibrationSessionTest < matlab.unittest.TestCase
             testCase.verifyTrue(rec.EquipmentRecorded);
         end
 
+        function completeNeedsATableOnAMeasuredSensitivity(testCase)
+            % Calibration data alone used to complete a record: tables swept
+            % on the 1 V/Pa placeholder, or a reference measured after them.
+            b = CalibrationTestSupport.batch(testCase);
+            loc = b.add_location("centre");
+            sess = b.start_calibration(loc.LocationId, Adapter=IdentityRigAdapter(), ...
+                Equipment=CalibrationTestSupport.equipment());
+            eng = sess.Engine;
+            rig = eng.Adapter;
+
+            eng.calibrate_tones([1000 2000 4000], 1);     % no reference yet
+            testCase.verifyError(@() sess.complete(), ...
+                'stimgen:calibration:Batch:noMicSensitivity');
+            testCase.verifyEqual(b.record(sess.CalibrationId).State, "InProgress");
+
+            % The reference, measured now, leaves that table on the old scale.
+            rig.CalibratorOn = true;
+            eng.calibrate_reference();
+            rig.CalibratorOn = false;
+            testCase.verifyError(@() sess.complete(), ...
+                'stimgen:calibration:Batch:staleTables');
+            testCase.verifyEqual(sess.Status, "active");
+
+            eng.calibrate_tones([1000 2000 4000], 1);
+            t = eng.CalibrationData.tone;
+            rec = sess.complete();
+            testCase.verifyEqual(rec.State, "MeasurementComplete");
+            testCase.verifyEqual(t.mic_sensitivity, rec.EngineSettings.micSensitivityVPerPa);
+        end
+
         function carryRefusedWhenMeasurementEquipmentChanged(testCase)
             b = CalibrationTestSupport.batch(testCase);
             loc = b.add_location("centre");
@@ -108,6 +138,25 @@ classdef CalibrationSessionTest < matlab.unittest.TestCase
                 Equipment=eq, CarryMicSensitivity=true);
             testCase.verifyFalse(sess.Engine.MicSensitivityKnown);
             testCase.verifyTrue(isnan(sess.CarriedMicSensitivity));
+        end
+
+        function carryRefusedWhenTheAdapterIsAnotherInput(testCase)
+            % A repeat with no Equipment argument starts from the earlier
+            % record's equipment set. What the adapter attached now says
+            % about its own device replaces that set's acquisition identity,
+            % so a repeat through another input is recorded as that input --
+            % and the microphone sensitivity, measured on the first, is not
+            % carried across to it. (The draft used to keep the earlier
+            % identity, which made the carry check compare the earlier set
+            % with a copy of itself.)
+            b = CalibrationTestSupport.batch(testCase);
+            loc = b.add_location("centre");
+            CalibrationTestSupport.measured(b, loc.LocationId);
+            sess = b.repeat_calibration(loc.LocationId, ...
+                Adapter=IdentityRigAdapter('InputChannel', 2), CarryMicSensitivity=true);
+            testCase.verifyFalse(sess.Engine.MicSensitivityKnown);
+            testCase.verifyTrue(isnan(sess.CarriedMicSensitivity));
+            testCase.verifyEqual(string(sess.Equipment.measurement.acquisition.channel), "2");
         end
 
         function repeatKeepsEarlierFileAndSettings(testCase)

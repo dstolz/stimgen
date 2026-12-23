@@ -47,6 +47,18 @@ classdef Component < handle & matlab.mixin.Heterogeneous & matlab.mixin.Copyable
 
     methods
 
+        function info = render_info(~)
+            % info = render_info(obj)
+            % What the most recent render() drew that its parameters do not
+            % determine -- a random token, a set of random phases -- as a
+            % scalar struct, so that a waveform already played can be
+            % identified or rebuilt afterwards. Empty (no fields) for a
+            % component that is a pure function of its parameters, which is
+            % most of them. stimgen.Patch collects it per node into
+            % generation_record.
+            info = struct();
+        end
+
         function r = nominal_range(~, ~)
             % r = nominal_range(obj, p)
             % Declared output range [lo hi] for this component under resolved

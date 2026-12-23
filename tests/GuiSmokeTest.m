@@ -117,12 +117,32 @@ classdef GuiSmokeTest < matlab.unittest.TestCase
             p.Fs = 44100;   % rewrites and regenerates every bank item
             testCase.verifyEqual(p.StimPlayObjs(1).CurrentStimObj.Fs, 44100);
 
+            % Saved with settings that are not the defaults, changed after
+            % the save, and loaded: what comes back has to be what was
+            % saved. (Counting the items says nothing -- the count is the
+            % same before the load as after it.)
+            p.ISI = [0.2 0.3];
+            p.StimPlayObjs(1).Reps = 3;
             ffn = fullfile(tmp.Folder, 'smoke.spl');
             p.save_bank(ffn);
             testCase.verifyTrue(isfile(ffn));
             testCase.verifyEqual(p.BankFile, string(ffn));
+            saved = bank_signature_(p);
+
+            p.ISI = [0.7 0.9];
+            p.StimPlayObjs(1).Reps = 11;
+            p.StimPlayObjs(n).CurrentStimObj.Frequency = 500;
             p.load_bank(ffn);
             testCase.verifyEqual(numel(p.StimPlayObjs), n + 1);
+            loaded = bank_signature_(p);
+            testCase.verifyEqual(loaded.ISI, saved.ISI);
+            testCase.verifyEqual(loaded.SelectionType, saved.SelectionType);
+            testCase.assertNumElements(loaded.Items, numel(saved.Items));
+            for k = 1:numel(saved.Items)
+                testCase.verifyTrue(isequaln(loaded.Items{k}, saved.Items{k}), ...
+                    sprintf('bank item %d ("%s") did not come back as it was saved', ...
+                    k, saved.Items{k}.Name));
+            end
 
             delete(p);
             testCase.verifyFalse(isvalid(p));
@@ -259,6 +279,25 @@ classdef GuiSmokeTest < matlab.unittest.TestCase
             testCase.verifyEqual(host.Parameters.x_Trigger_0.NumWrites, 2);
             testCase.verifyEqual(host.Parameters.x_Trigger_1.NumWrites, 2);
             testCase.verifyEqual(numel(host.Parameters.BufferData_0.Value), p.StimRecord{1}.N + 2);
+
+            % And they held what the log says was presented. Counts and a
+            % length cannot tell the logged combination's waveform from the
+            % other one's, a stale slot, or an unscaled or inverted copy.
+            % Slot 0 is loaded before the first trigger and slot 1 before
+            % the second; each is the logged combination, in the logged
+            % polarity, between the two zero samples the circuit needs.
+            testCase.verifyEqual(p.StimVariant(:).', [1 2]);
+            ref = stimgen.Tone('Fs', 48000, 'Duration', 0.02, ...
+                'ApplyCalibration', false, 'Frequency', [1000 2000]);
+            slots = {'BufferData_0', 'BufferData_1'};
+            for k = 1:2
+                ref.set_variant_index(p.StimVariant(k));
+                expected = [0, p.StimPolarity(k) .* ref.Signal, 0];
+                history  = host.Parameters.(slots{k}).History;
+                testCase.assertNumElements(history, 1, slots{k});
+                testCase.verifyEqual(reshape(double(history{1}), 1, []), expected, ...
+                    'AbsTol', 1e-12, sprintf('%s is not presentation %d as logged', slots{k}, k));
+            end
             testCase.verifyFalse(host.Connected, 'the hardware was not released after the run');
 
             ffn = p.PresentationLogFile;
@@ -651,4 +690,22 @@ function delete_if_valid_(h)
 if ~isempty(h) && isvalid(h)
     delete(h);
 end
+end
+
+
+function sig = bank_signature_(p)
+% What a bank file has to bring back: the player's ISI and order, and for
+% each item its name, its repetitions and its stimulus as serialized. The
+% calibration is left out: an uncalibrated item carries an empty one, and
+% the calibration's own round trip is CalibrationEngineTest's.
+items = cell(1, numel(p.StimPlayObjs));
+for i = 1:numel(p.StimPlayObjs)
+    sp = p.StimPlayObjs(i);
+    S  = sp.CurrentStimObj.toStruct();
+    if isfield(S, 'Calibration')
+        S = rmfield(S, 'Calibration');
+    end
+    items{i} = struct('Name', string(sp.Name), 'Reps', sp.Reps, 'Stim', S);
+end
+sig = struct('ISI', p.ISI, 'SelectionType', string(p.SelectionType), 'Items', {items});
 end

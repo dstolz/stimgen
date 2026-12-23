@@ -173,7 +173,7 @@ for k = 1:size(specs, 1)
     vals = [vals, v(ok)];
 end
 
-maxV = eng.MaxOutputVoltage;
+maxV = eng.output_ceiling();
 if ~isempty(vals)
     hMax = obj.gobj_('transfer_lut_vmax', @() line(ax, NaN, NaN, LineStyle='--', ...
         Color=[0.80 0.10 0.10], LineWidth=0.75, HandleVisibility='off'));

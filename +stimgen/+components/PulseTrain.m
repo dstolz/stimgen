@@ -15,13 +15,14 @@ classdef PulseTrain < stimgen.components.Component
 % into a NoiseSource's Amplitude is ramped/damped noise.
 %
 % DELIBERATE DIVERGENCE FROM stimgen.ClickTrain
-% ClickTrain tiles floor(Duration / periodDuration) whole periods and zero-pads
-% the rest, where periodDuration is the period after rounding to an integer
-% number of samples. When Duration is not an exact multiple of that rounded
-% period it silently drops the last pulse -- a 200 ms train at 20 Hz yields 3
-% pulses, not 4. This node instead tiles through the end of the timebase, so
-% the pulse count follows Rate and Duration as written. That matters when the
+% ClickTrain tiles whole periods and zero-pads the rest: a train whose
+% Duration is not a multiple of the period ends with its last whole period.
+% This node instead tiles through the end of the timebase, so a pulse that
+% starts in a final, partial period is still played. That matters when the
 % train is used as a gate: a pulsed tone should not lose its final pulse.
+% (ClickTrain used to count whole periods of the period AFTER rounding it to
+% samples, which lost the last pulse even of an exact multiple -- 200 ms at
+% 20 Hz gave 3 pulses. It now gives 4, as this node always did.)
 %
 % Parameters:
 %   Rate       - pulses per second, or 0 for a single pulse over the timebase

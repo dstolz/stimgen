@@ -195,7 +195,9 @@ given render.
 
 `PowerCompensate` (per connection, `AM` only) multiplies by `sqrt(1/(Depth²/2+1))`,
 equalizing total power across modulation depths so that changing depth does not change
-loudness. This is the Viemeister correction that `stimgen.AMnoise` applies.
+loudness (the Viemeister correction). `stimgen.AMnoise` no longer has an option of that name:
+it rms-normalizes the modulated waveform before calibration, which holds the delivered rms
+constant across depths by itself.
 
 Several connections into the same parameter compose in graph order.
 
@@ -219,6 +221,26 @@ A patch with no nodes, or no output node, renders silence rather than raising. E
 graph edit regenerates the signal through a property listener, and an intermediate state
 must not leave the object unusable.
 
+### What a render drew: `generation_record`
+
+Most components are functions of their parameters. Two draw something no parameter value
+says: a `NoiseSource` with `Seed = 0` takes a fresh token from the global random generator,
+and a `TORC` node with `Seed = 0` draws its carrier and ripple phases afresh. `update_signal`
+captures what each node drew, and `p.generation_record()` returns it with the base record:
+
+| Field | Meaning |
+|---|---|
+| `Generated`, `GeneratedVariantIndex` | Whether the fields below describe `Signal`, and the combination they were captured for. |
+| `OutputNode`, `LevelReference` | As set when the waveform was made. |
+| `Nodes.<Label>` | One entry per node that drew: its `Kind`, and for a `NoiseSource` the `Seed`, `NumSamples` and — for `Seed = 0` — the generator as it stood before the draw (`RngType`, `RngSeed`, `NormalTransform`, `RngState`); for a `TORC` node its `LastRipples`. |
+
+A `Seed = 0` token is drawn again with
+`s = RandStream(d.RngType, 'Seed', d.RngSeed, 'NormalTransform', d.NormalTransform); s.State = d.RngState; x = randn(s, 1, d.NumSamples);`
+(before the node's band-pass filter and amplitude). `StimPlayer` logs this record per
+presentation in `StimRecord`. The generator state is 625 32-bit words for the default
+generator, so a long run of `Seed = 0` noise patches makes a larger log; give the node a
+`Seed` to record one number instead.
+
 ---
 
 ## Level and calibration
@@ -229,19 +251,29 @@ declares constants and overrides the two methods:
 
 | Property | Values | Meaning |
 | --- | --- | --- |
-| `LevelReference` | `"absmax"` (default), `"rms"`, `"peak"` | What the waveform is normalized against. Use `"rms"` for noise-based patches. |
+| `LevelReference` | `"absmax"` (default), `"rms"`, `"peak"` | What the waveform is normalized against. Use `"rms"` for noise-based patches. `"absmax"` and `"peak"` both normalize by the largest excursion of either sign; they differ in what the level means (a `"peak"` patch is measured at its peak, in dB peSPL). |
 | `CalibrationMode` | `"Filtered"` (default), `"Tone"`, `"None"` | `Filtered` equalizes with the measured FIR; `Tone` does a scalar LUT lookup. |
 | `AnchorFrequency` | Hz, `0` = auto | The `Tone`-mode lookup frequency. |
 
-With `AnchorFrequency = 0`, the anchor is the highest-frequency `Oscillator` or `Sweep`
-that actually feeds the output node — for a modulated tone that is the carrier, not the
-modulator — falling back to the spectral centroid when the chain has no
-frequency-bearing node.
+With `AnchorFrequency = 0`, the anchor is the highest-frequency `Oscillator` or `Sweep` on the
+*audio path*: the output node itself, or a node patched into a `Mixer` input that is on it. A
+node that only modulates — one routed into another node's `Amplitude`, `Frequency` or any other
+parameter that is not a `Mixer` input — is not counted, whatever its frequency, so the 5 Hz
+`LFO` of an amplitude-modulated noise is not taken for its carrier. When the audio path has no
+frequency-bearing node (a noise or file patch) the anchor falls back to the spectral centroid.
 
 The level convention is the package's: a calibration table voltage is the peak of a sine,
 so an `absmax` or `peak` patch is scaled to that voltage and an `rms` patch to that
-sine's rms (`Engine.LutRmsPerVolt`). The same `SoundLevel` then plays at the same rms
-dB SPL whichever reference a patch uses, and matches `stimgen.Tone` and `stimgen.Noise`.
+sine's rms (`Engine.LutRmsPerVolt`). For a sinusoidal patch the same `SoundLevel` then
+plays at the same rms dB SPL whichever reference is used, and matches `stimgen.Tone`.
+
+For anything else the references differ by the waveform's crest factor, because `absmax`
+and `peak` set the waveform's *peak* to the table voltage. A waveform peakier than a sine
+plays below `SoundLevel` in rms (a fully amplitude-modulated tone by 4.26 dB, a noise by
+its crest factor less 3 dB) and a flatter one above it (a square wave by 3.01 dB). Use
+`"rms"`, the reference `stimgen.Noise` uses, wherever `SoundLevel` is meant as an rms
+level; `"absmax"` is the default only because a new patch is a single oscillator. The
+level of a `"peak"` patch is a peak-equivalent one (dB peSPL), and is measured as such.
 
 ---
 
@@ -271,17 +303,24 @@ banks are unaffected.
 Two deliberate numerical differences, where the component was made to follow its
 documented definition rather than reproduce the original:
 
-- **`PulseTrain` runs the train to the end of the timebase.** `ClickTrain` tiles
-  `floor(Duration / period)` whole periods after rounding the period to an integer
-  sample count, so it silently drops a trailing partial pulse — a 200 ms train at 20 Hz
-  yields three pulses, not four. A gate should not lose its final pulse.
-- **`Oscillator` FM depth is the actual peak deviation in Hz.** `FMtone` multiplies its
-  modulation term by an extra factor of 2π relative to its own documented
-  `f(t) = Fc + D·sin(2π·Fm·t)`, so its `ModulationDepth` produces a deviation about 6.28×
-  larger than the number entered. `Patch` FM with `Mode = "Add", Depth = D` deviates by
-  `D` Hz. Existing `FMtone` stimuli are untouched; if you are matching a previous
-  experiment built with `FMtone`, set the patch `Depth` to `2π ×` the old
-  `ModulationDepth`.
+- **`PulseTrain` runs the train to the end of the timebase.** `ClickTrain` tiles whole
+  periods, so a train whose `Duration` is not a multiple of the period ends with its last
+  whole period, where `PulseTrain` still plays a pulse that starts in the final, partial
+  one. A gate should not lose its final pulse. (`ClickTrain` used to count whole periods
+  of the period *after rounding it to samples*, which lost the last pulse even of an exact
+  multiple: a 200 ms train at 20 Hz gave three pulses. It now gives four.)
+- **FM depth is the peak deviation in Hz, in `Oscillator` and in `FMtone` alike.** `Patch`
+  FM with `Mode = "Add", Depth = D` deviates by `D` Hz, and `FMtone` with
+  `ModulationDepth = D` deviates by `D` Hz, so the two take the same number.
+
+  This was not always so, and it matters for data already recorded. `FMtone` once
+  multiplied its modulation term by an extra 2π relative to its documented
+  `f(t) = Fc + D·sin(2π·Fm·t)`, so `ModulationDepth` produced a deviation 6.28× the number
+  entered. The factor was in the class on 2026-08-02 (commit `0fe1086`) and had been
+  removed by 2026-08-13 (`289eaeb`). To match an experiment run with `FMtone` from before
+  that, use `2π ×` its `ModulationDepth`, as the patch `Depth` or as today's
+  `FMtone.ModulationDepth`. An `FMtone` bank item saved before the change keeps the number
+  it was saved with, and so now plays 1/6.28 of the deviation it played then.
 
 ---
 
@@ -317,6 +356,10 @@ order and the nodes must exist before their parameters can be written.
 ---
 
 ## Adding a component
+
+A component whose `render` draws anything its parameters do not determine also overrides
+`render_info()` to return what it drew, as `NoiseSource` and `TORC` do; `Patch` collects it
+into `generation_record`.
 
 Drop a class into `+stimgen/+components/` deriving from
 `stimgen.components.Component`:

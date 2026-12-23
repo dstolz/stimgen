@@ -105,6 +105,35 @@ classdef LevelConventionTest < matlab.unittest.TestCase
             testCase.verifyEqual(max(abs(p.Signal)), v, 'RelTol', 1e-9);
         end
 
+        function outputRangeIsJudgedOnTheWaveform(testCase)
+            % A table voltage is the peak of a sine, so a tone scaled to 5 V
+            % peaks at 5 V. A noise is scaled to that sine's rms and peaks
+            % several times higher: past the +/-10 V output range, where
+            % the table voltage itself is nowhere near it. The check used to
+            % look at the table voltage alone and said nothing.
+            cal   = flat_calibration_();              % 1 V for 70 dB
+            fs    = testCase.Fs;
+            level = 70 + 20*log10(5);                 % a table voltage of 5 V
+            limit = stimgen.StimType.OutputRangeVolts;
+            testCase.assertEqual(limit, 10);
+
+            t = make_(cal, 'stimgen.Tone', fs, level, 'Frequency', 1000, 'Duration', 0.5);
+            testCase.verifyWarningFree(@() t.update_signal());
+            testCase.verifyEqual(max(abs(t.Signal)), 5, 'RelTol', 1e-9);
+
+            % Built with calibration off, so the only warning is the one asked for.
+            n = stimgen.Noise('Fs', fs, 'Duration', 0.5, 'SoundLevel', level, ...
+                'ApplyWindow', false, 'ApplyCalibration', false);
+            n.Calibration = cal;
+            n.hold_updates(true);
+            n.ApplyCalibration = true;
+            n.hold_updates(false);
+            testCase.verifyWarning(@() n.update_signal(), ...
+                'stimgen:StimType:apply_calibration:OutOfRange');
+            testCase.verifyGreaterThan(max(abs(n.Signal)), limit);
+            testCase.verifyEqual(rms_(n.Signal), 5 / sqrt(2), 'RelTol', 1e-9);
+        end
+
         function filterLevelReferenceAgreesWithSoftware(testCase)
             % The hardware chain (source -> FIR -> gain) and apply_calibration
             % must put a white source at the same level. At NormativeValue,

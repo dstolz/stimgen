@@ -25,12 +25,13 @@ if isempty(obj.Signal)
 end
 
 fsValue = double(obj.get_selected_property_value_("Fs"));
-[~, ~, ~, ps] = spectrogram(obj.Signal, window, overlap, nfft, fsValue, 'power');
-freqVec = linspace(0, fsValue/2, size(ps,1));
-% Read without reselecting: outside a variant cycle selected_value would
-% advance the order whenever Duration is vectorized.
-durationValue = obj.active_duration_();
-timeVec = linspace(0, durationValue * 1e3, size(ps,2)); % ms
+% The axes spectrogram itself returns: the centre time of each frame and the
+% frequency of each bin. The frames were once spread over 0..Duration with
+% linspace, which put the first frame at 0 and the last at the stimulus's
+% end -- each is half a window inside that -- and stretched everything
+% between by up to half a window (about 1.3 ms at the default rate).
+[~, freqVec, frameTimes, ps] = spectrogram(obj.Signal, window, overlap, nfft, fsValue, 'power');
+timeVec = frameTimes * 1e3; % ms
 
 h = imagesc(ax, timeVec, freqVec, 10*log10(ps));
 axis(ax, 'xy');

@@ -74,7 +74,8 @@ function results = test_tones(obj, freqs, levels, options)
 %     clipping              - response clipped at this point
 %     extrapolated          - (F,1) frequency outside the LUT's span
 %     tested                - point was played and measured
-%     reliable              - tested, in SNR, and unclipped: the verdict set
+%     reliable              - tested and above the SNR floor: the verdict set.
+%                             Clipped points stay in it (see clipping)
 %     max_abs_error_db, rms_error_db, bias_db - over the reliable set
 %     level_bias_db         - (1,L) mean error at each requested level
 %     level_max_abs_error_db- (1,L) worst error at each requested level
@@ -254,6 +255,7 @@ try
         % would draw a staircase and hide the error the run exists to show.
         tbl = obj.empty_table_(nF);
         tbl.x = freqs(:).';
+        tbl.target_db = levelDb;   % the reference line: the level under test
 
         stimgen.util.vprintf(1, 'Tone LUT test: level %d/%d, %g dB SPL, %d point(s)', ...
             li, nL, levelDb, nnz(playable(:, li)));
@@ -358,6 +360,7 @@ try
                             'Progress', captureNum / totalCaptures, ...
                             axisMeta{:}, ...
                             'Metrics', struct('spl_db', tbl.spl_db(i), ...
+                                              'clipping', h.responseClippingLikely, ...
                                               'voltage', drive(i, li), ...
                                               'snr_db', snrAll(rep, i, li), ...
                                               'thd_db', thdAll(rep, i, li)));

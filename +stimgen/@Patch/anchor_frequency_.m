@@ -3,10 +3,17 @@ function value = anchor_frequency_(obj, y, fs)
 % Resolve the LUT lookup frequency for calibration mode "Tone".
 %
 % A non-zero AnchorFrequency wins. Otherwise the anchor is taken from the
-% output chain: the highest-frequency Oscillator or Sweep that actually feeds
-% the output node, which is almost always the carrier the experimenter thinks
-% of the stimulus as being at. If the chain has no frequency-bearing node
-% (a pure noise or file patch), fall back to the measured spectral centroid.
+% AUDIO path: the highest-frequency Oscillator or Sweep whose output is part
+% of the sound -- the output node itself, or a node patched into a Mixer
+% input that is. If no such node exists (a pure noise or file patch), fall
+% back to the measured spectral centroid.
+%
+% A node that only MODULATES -- one routed into another node's Amplitude,
+% Frequency or any other parameter that is not a Mixer input -- is not on the
+% audio path, whatever its own frequency. Counting every ancestor of the
+% output, as this did, made the 5 Hz LFO of an amplitude-modulated noise the
+% "carrier": the patch was anchored at 5 Hz and the tone table extrapolated
+% far below its range.
 %
 % Returns NaN when nothing can be determined, which the calibration Engine
 % treats as "use ReferenceFrequency".
@@ -33,7 +40,8 @@ while changed
     for k = 1:numel(conns)
         s = find(labels == conns(k).From, 1);
         t = find(labels == conns(k).To,   1);
-        if ~isempty(s) && ~isempty(t) && inChain(t) && ~inChain(s)
+        if ~isempty(s) && ~isempty(t) && inChain(t) && ~inChain(s) ...
+                && is_audio_input_(obj.Graph.Nodes(t).Kind, conns(k).Param)
             inChain(s) = true;
             changed    = true;
         end
@@ -69,4 +77,12 @@ if ~isnan(best)
 end
 
 value = stimgen.util.spectral_centroid(y, fs);
+end
+
+
+function tf = is_audio_input_(kind, param)
+% A connection carries audio, rather than a modulation, when it feeds one of
+% a Mixer's inputs: that is the only parameter whose value becomes part of a
+% node's output as sound.
+tf = string(kind) == "Mixer" && startsWith(string(param), "In");
 end

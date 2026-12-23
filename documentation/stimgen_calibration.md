@@ -79,7 +79,7 @@ What comes back, on the transfer panel and in a summary dialog:
 
 - **broadband level, unweighted and A-weighted.** The gap between them is how much of the noise is where hearing is. A floor that is 62 dB SPL but 47 dB(A) is almost all low-frequency rumble.
 - **fractional-octave band levels.** This is the comparable form — read a stimulus spectrum against it to see which parts of a stimulus are actually clear of the room.
-- **tonal components,** with their frequencies refined below the FFT bin spacing, and a note when they line up with 50 or 60 Hz mains harmonics. Hum is the one background component that is nearly always the rig's own wiring rather than the room, and it is fixed by grounding, not by acoustic treatment.
+- **tonal components,** with their levels integrated over the analysis window's main lobe (so the level does not depend on `SpectralFftLength` zero-padding) and their frequencies refined below the FFT bin spacing, and a note when they line up with 50 or 60 Hz mains harmonics. Hum is the one background component that is nearly always the rig's own wiring rather than the room, and it is fixed by grounding, not by acoustic treatment.
 - **acquisition health** — DC offset, crest factor, headroom to full scale, and whether the input is quantizer-limited. A "silent" room measured through a converter that has run out of bits is measuring the converter.
 - **stability** across the records. If the level moved several dB between them, something intermittent is running and one number will not describe it.
 
@@ -89,7 +89,7 @@ The result is stored as `background` in the calibration and saved with it, so a 
 
 Click **Calibrate Tones**. A dialog will ask for:
 
-- **Frequency vector** — the frequencies to sweep (e.g. `logspace(2, 4, 50)` for 50 points from 100 Hz to 10 kHz). Leave blank for the default 50-point log sweep to Nyquist.
+- **Frequency vector** — the frequencies to sweep (e.g. `logspace(2, 4, 50)` for 50 points from 100 Hz to 10 kHz). Leave blank for the default: 50 log-spaced points from 100 Hz to 51.2 kHz, less those at or above half the sample rate (44 points to 23.9 kHz at 48 kHz; 49 points to 45.1 kHz at 97 656.25 Hz; all 50 at 195 312.5 Hz, where the sweep stops at 51.2 kHz, well short of Nyquist). A frequency you enter at or above half the sample rate is dropped with a log line: it cannot be produced.
 - **Repeat count** — how many measurements to average per frequency (default 1; use 3–5 for noisy environments).
 
 The sweep runs automatically. Progress is shown in the MATLAB command window. A transfer curve appears on the right plot when complete.
@@ -117,7 +117,7 @@ These are not required for basic tone delivery but improve accuracy for speciali
 - **Test Clicks** — the click counterpart of Test Tones, and worth running for the same reason: clicks are played at the drive voltages the click table asks for and the peak levels that come back are compared to the levels requested. Defaults probe midway between the calibrated durations, at three levels. Short durations at low levels are the first to fall below the SNR floor, and are reported as excluded rather than failed. Stored as `clickTest`. Enabled once a click calibration exists and hardware is attached.
 - **Calibrate Swept Sine** — broadband transfer function measurement. Dialog collects chirp duration and repeat count.
 - **Design Filter** — designs an equalization FIR filter from the tone LUT, or from the swept sine LUT if no tone calibration exists. Requires one of those two calibrations to have already completed. A dialog collects the design options (filter length, design method, interpolation, smoothing, correction limit, band — see [Reference: Filter Design Options](#reference-filter-design-options)), and the result opens in `fvtool`.
-- **Test Filter** — verifies the equalizer empirically, matched to what the filter was designed from. A filter designed from the tone table is tested with actual discrete tones (the same run as Test Tones): tones are played at the drive voltages the lookup table asks for and the levels that come back are compared to the levels requested, stored as `toneTest`. A swept sine design is tested with the sweep: played raw and again through the filter, reporting the ripple of the equalized response against the speaker's own, stored as `filterTest`. Enabled once a filter exists and hardware is attached.
+- **Test Filter** — verifies the equalizer empirically, whichever table it was designed from: a swept sine is played raw and again through the filter (`Engine.test_filter`), and the ripple of the equalized response is reported against the speaker's own and stored as `filterTest`. It does not play discrete tones; that is Test Tones, which checks the tone table and is stored as `toneTest`. A redesign removes `filterTest`, since that record described the previous filter. Enabled once a filter exists and hardware is attached.
 
 **Test Tones** (Step 6 above) follows Tone Lookup From Swept Sine, so after switching a rig to the swept sine table, re-run it: the table serving tone lookups has changed, and it is the one that now has to be right.
 
@@ -169,7 +169,7 @@ Two more concrete methods describe the converters' ranges, and both default to `
 - `full_scale()` — the largest `|signal|` `play_and_record` can reproduce. The engine's output ceiling is `min(MaxOutputVoltage, full_scale())`: excitation headroom and its clipping flag are judged against it, `test_tones`/`test_clicks` skip points whose drive exceeds it, and `play_and_capture` warns about a waveform beyond it.
 - `input_range()` — the largest `|response|` the input records before saturating. Response headroom, the response clipping flag, the background's headroom, and the live monitor's clipping rails use it; when it is `NaN` they fall back to `MaxOutputVoltage`, the assumption they always made.
 
-An adapter that overrides neither behaves exactly as before. `WindowsSoundCardAdapter` reports 1 for both (digital full scale), and its `play_and_record` **errors** (`stimgen:calibration:WindowsSoundCardAdapter:outOfRange`) on a signal beyond ±1 rather than clamping it: a clipped excitation would be measured as if it were the waveform the table says was played, and every drive voltage in the table would be wrong. The error aborts the run, and runs are atomic, so the previous table survives. On a sound card, keep `ExcitationVoltage` at 1 or below. The headroom records carry the ceilings they were judged against as `assumedFullScaleV` (output) and `assumedInputFullScaleV` (input).
+`eng.output_ceiling()` returns the first of these ceilings, and is what the live monitor and every view of a committed table draw. An adapter that overrides neither behaves exactly as before. `WindowsSoundCardAdapter` reports 1 for both (digital full scale), and its `play_and_record` **errors** (`stimgen:calibration:WindowsSoundCardAdapter:outOfRange`) on a signal beyond ±1 rather than clamping it: a clipped excitation would be measured as if it were the waveform the table says was played, and every drive voltage in the table would be wrong. The error aborts the run, and runs are atomic, so the previous table survives. On a sound card, keep `ExcitationVoltage` at 1 or below. The headroom records carry the ceilings they were judged against as `assumedFullScaleV` (output) and `assumedInputFullScaleV` (input).
 
 ### Step 2 — Create An Engine
 
@@ -346,7 +346,8 @@ Run it against the levels you intend to use: `r.bands.snr_at_normative_db` is th
 ### Step 5 — Calibrate Tones
 
 ```matlab
-% Default: 50-point log sweep from 100 Hz to Nyquist, 1 pass:
+% Default: 50 log-spaced points from 100 Hz to 51.2 kHz, less those at or
+% above Fs/2 (44 points to 23.9 kHz at 48 kHz), 1 pass:
 eng.calibrate_tones();
 
 % Custom frequency vector, 3 passes (measurements averaged per point):
@@ -459,6 +460,35 @@ Two error paths are specific to this arrangement:
   cross-correlation. If the true delay exceeds the bound, increase
   `GapDuration`.
 
+
+#### What a sweep refuses, and what it records
+
+A sweep commits a table only from measurements it can stand behind:
+
+- **Frequencies at or above half the sample rate are dropped** (logged) from a list you pass,
+  as they always were from the default list. Such a tone cannot be produced; the samples are
+  its alias. A list with nothing left raises `stimgen:calibration:Engine:noUsableFrequencies`.
+- **`ExcitationVoltage` above the output ceiling is refused** before anything is played
+  (`stimgen:calibration:Engine:excitationAboveCeiling`). The ceiling is
+  `eng.output_ceiling()`: `MaxOutputVoltage`, lowered to the adapter's `full_scale()` when it
+  reports one. A clipped excitation would be credited with the full voltage.
+- **No measured microphone sensitivity is said, once per sweep.** The sweep still runs, but
+  its levels are on the 1 V/Pa placeholder and are not dB SPL.
+- **Clipping is logged when the sweep commits**, not only stored.
+  `metrics.clipping_headroom` is the worst case over the sweep's points and repeats (largest
+  peak, smallest margin), not their mean.
+- **A click that is not in its record is refused**
+  (`stimgen:calibration:Engine:noClickResponse`): the click sweep measures the record's peak,
+  and with nothing there, or with a rig whose latency carries the response past the end of
+  the record, that peak is noise. `calibrate_clicks(durs, n, RecordDuration=0.2)` lengthens
+  the record (default 0.05 s, click 10 ms in); `test_clicks` takes the same option.
+
+Each table records the sensitivity it was solved on and when (`mic_sensitivity`,
+`mic_sensitivity_known`, `measured_on`). Measuring the reference again does not rescale the
+tables already there; it logs, per table, how far that table now sits from the new scale, and
+the table has to be swept again. A table with a single point gives its voltage at that point
+and raises `stimgen:calibration:Engine:singlePointTable` anywhere else.
+
 ### Step 6 — Test The Tone Table
 
 ```matlab
@@ -537,6 +567,18 @@ tone lookups. The refinement record is stored inside the refined table
 In `CalibrationGui` this runs automatically after each sweep when **Iterative
 Level Refinement** is checked; the sweep dialog collects the pass limit and
 target accuracy.
+
+
+Three rules keep a refinement from making a table worse:
+
+- A point whose **test recording clipped** is not corrected. A clipped recording reads low, so
+  correcting from it raised the drive on every pass. The point still counts against the test's
+  verdict. `refinement.n_clipped` says how many.
+- A correction that would take a point's drive **past the output ceiling** at the test level
+  is not made (`refinement.n_ceiling_limited`); the point stays as tested.
+- If the run **does not converge**, the table kept is the one whose own test scored best, with
+  that test's record, not simply the last one corrected. `refinement.kept_iteration` names the
+  pass and `final_max_abs_error_db` is its error.
 
 ### Step 7 — Optional Additional Calibrations
 
@@ -932,7 +974,7 @@ otherwise written only by the calibration runs themselves.
 | `filter` | `design_filter` | `digitalFilter` object, or `[]` |
 | `filterGrpDelay` | `design_filter` | filter group delay in samples (0 until filter is designed) |
 | `filterSource` | `design_filter` | `"tone"` or `"swept_sine"` — which LUT the filter was designed from |
-| `filterDesign` | `design_filter` | struct recording the options the filter was designed with, plus `correctionDb` (the achieved correction span), `sampleRate` and `designedOn` |
+| `filterDesign` | `design_filter` | struct recording the options the filter was designed with, plus `correctionDb` (the correction span of the specification), `realizedCorrectionDb` (the span the taps realize on the same grid), `fitErrorDb` (the worst departure between the two), `sampleRate` and `designedOn` |
 | `toneTest` | `test_tones` | struct recording the tone-LUT verification run: the `frequency`-by-`level_db` grid, `lut_source`, `drive_voltage`, `measured_spl_db`, `error_db`, `sd_db`, `snr_db`, `thd_db`, the `tested`/`reliable`/`clipping`/`extrapolated` masks, summary statistics (`max_abs_error_db`, `rms_error_db`, `bias_db`, per-level and per-frequency breakdowns, `worst`), `skipped`, the criteria applied, `passed`, and `testedOn` |
 | `clickTest` | `test_clicks` | struct recording the click-LUT verification run: the `duration`-by-`level_db` grid, `drive_voltage`, `measured_spl_db`, `error_db`, `sd_db`, `snr_db`, the `tested`/`reliable`/`clipping`/`extrapolated` masks, summary statistics (`max_abs_error_db`, `rms_error_db`, `bias_db`, per-level and per-duration breakdowns, `worst`), `skipped`, the criteria applied, `passed`, and `testedOn` |
 | `filterTest` | `test_filter` | struct recording the verification run: sampled `frequency`, `band`, `unfiltered`/`filtered` levels and flatness statistics (`ripple_db`, `flatness_std_db`), the improvement, `passed`, and `testedOn` |
@@ -945,7 +987,7 @@ After `refine_tones`/`refine_clicks` has run, the refined table (`tone`, `click`
 
 A sweep that is cancelled or fails leaves the table it would have replaced exactly as it was. A sweep that completes replaces the table and removes what was derived from the old one: `toneTest` when its `lut_source` names the table, `clickTest` for a click sweep, and the equalizer (`filter` back to `[]`, `filterGrpDelay` to 0, `filterSource`, `filterDesign` and `filterTest` removed) when `filterSource` names it. Removing the filter is logged; run `design_filter` again against the new table.
 
-The `metrics` sub-struct in `tone` and `swept_sine` contains per-frequency diagnostics: `noise_floor_db`, `snr_db`, `thd_db`, `h2_db`, `h3_db`, `repeatability`, and `clipping_headroom`. For `swept_sine`, the distortion fields are broadband scalars rather than per-frequency vectors: `estimate_sweep_harmonics_` time-gates the harmonic impulses that the log sweep places ahead of the linear impulse response, and `thd_db`, `thd_percent`, `h2_db` and `h3_db` are the band-median levels re the fundamental (`NaN` for an order that sits within 6 dB of the measurement floor). The per-order curves against excitation frequency are in `metrics.harmonics`. Swept-sine levels are derived from the deconvolved transfer function, not from the response spectrum — see `stimgen_SweptSineCalibration.md`. The `click` table's `metrics` carry `noise_floor_db`, `snr_db`, `repeatability` and `clipping_headroom` but no distortion: a click is an impulse, with no fundamental for a THD or harmonic to be referred to. Files saved before this carry a `thd_db` (and NaN `h2_db`/`h3_db`) on the click table and `clickTest`; they load unchanged, and neither `describe` nor the Clicks tab shows them.
+The `metrics` sub-struct in `tone` and `swept_sine` contains per-frequency diagnostics: `noise_floor_db`, `snr_db`, `thd_db`, `h2_db`, `h3_db`, `repeatability`, and `clipping_headroom`. For `swept_sine`, the distortion fields are broadband scalars rather than per-frequency vectors: `estimate_sweep_harmonics_` time-gates the harmonic impulses that the log sweep places ahead of the linear impulse response, and `thd_db`, `thd_percent`, `h2_db` and `h3_db` are the band-median levels re the fundamental (`NaN` for an order that sits within 6 dB of the measurement floor). The per-order curves against excitation frequency are in `metrics.harmonics`. Swept-sine levels are derived from the deconvolved transfer function, not from the response spectrum — see `stimgen_SweptSineCalibration.md`. The `click` table's `metrics` carry `noise_floor_db`, `snr_db`, `repeatability` and `clipping_headroom` but no distortion: a click is an impulse, with no fundamental for a THD or harmonic to be referred to. A click's `snr_db` (in the table and in `clickTest`) is the response peak over the peak its record's own noise would reach, the noise being read from the silence recorded before the click was played (`Engine.click_snr_`): about 0 dB for a record of noise, so the 10 dB floor of `test_clicks` and `refine_clicks` asks for a peak three times the noise's. A file saved before this holds the earlier figure, the 95th percentile of the response spectrum over its median, which measured spectral shape and left clean short clicks below the floor. Files saved before this carry a `thd_db` (and NaN `h2_db`/`h3_db`) on the click table and `clickTest`; they load unchanged, and neither `describe` nor the Clicks tab shows them.
 
 ---
 
@@ -976,7 +1018,9 @@ Only the *shape* of the response matters: `stimgen.StimType.apply_calibration` r
 | `SampleRate` | `0` (adapter) | Rate in Hz the filter will be run at. Set it to design for hardware other than the attached adapter, or with no adapter at all — see [Changing The Design Sample Rate](#changing-the-design-sample-rate) |
 | `ShowResponse` | `true` | Open the design in `fvtool`, replacing the window from the previous design |
 
-Results are recorded in `CalibrationData.filterDesign`, so a saved `.esgc` says how its filter was made — including `correctionDb`, the correction span the design actually asked for.
+Results are recorded in `CalibrationData.filterDesign`, so a saved `.esgc` says how its filter was made — including `correctionDb`, the correction span the design asked for, `realizedCorrectionDb`, the span the taps realize, and `fitErrorDb`, the worst departure between specification and taps. A filter too short for its specification realizes only part of it (the default length is the number of table points); a departure above 3 dB is logged and shown in the status line. Raise `NumCoefficients` when that happens.
+
+A redesign removes `CalibrationData.filterTest`: that record described the previous filter, so the new one reads as untested until `test_filter` is run again.
 
 ### Changing The Design Sample Rate
 
@@ -1024,7 +1068,7 @@ Source: `+stimgen/+calibration/`
 
 - `Engine.m` — calibration orchestration, result storage, save/load, voltage lookup, and the `describe` report (see [Step 9](#step-9--read-it-back-in-words)).
 - `HwAdapter.m` — abstract base class defining the adapter contract (`sample_rate`, `play_and_record`, plus the concrete `record`, `full_scale` and `input_range`).
-- `WindowsSoundCardAdapter.m` — concrete adapter using Windows Audio Toolbox (`audioPlayerRecorder`).
+- `WindowsSoundCardAdapter.m` — concrete adapter using Windows Audio Toolbox (`audioPlayerRecorder`). It logs a dropout (the device's underrun or overrun count during an acquisition) and keeps the counts of the last one in `LastDropout`; repeat an acquisition that reports one.
 - `LiveUpdate.m` — immutable payload broadcast per measurement by the `LiveUpdate` event.
 - `SpectralOptions.m` — value object resolving the analysis window and transform length every spectral estimator here uses; see [Spectral Analysis Settings](#spectral-analysis-settings).
 - `@LiveMonitor/` — renderer for that stream; owns its own window or attaches to a host's axes, one panel per stimulus where the host supplies them. Also draws the off-run views: `show_calibration` (the lookup tables and, given detail axes, the per-stimulus quality plots under them), `show_filter_test` (the equalizer verification, both conditions at once) and `show_background` (a background capture).
@@ -1090,7 +1134,7 @@ sel.Warnings    % check_compatibility: speaker, channel, amplifier, gain, sample
 ```
 
 `Batch.load(folder, Verify="files", Recover=false)` reports a missing or changed file instead of refusing to open;
-`select` refuses a changed file unless `AllowChecksumMismatch` is set. A manifest write is atomic and checks the
+`select` refuses a changed file unless `AllowChecksumMismatch` is set. `verify(Outcome="passed")` needs the record's file as well: a missing file is `fileMissing` and a changed one `checksumMismatch` unless `AllowChecksumMismatch` is set, because a pass supersedes the location's earlier `Verified` record. `sess.complete()` needs a lookup table and a measured microphone sensitivity (`noMicSensitivity`), and refuses a table swept on another sensitivity than the session's (`staleTables`: sweep again after the reference). A relative batch folder is made absolute when the batch is created or opened. An equipment `gainDb` is a number: numeric text is converted, anything else is `badEquipmentValue`. A manifest write is atomic and checks the
 revision on disk (`conflict`). `CalibrationSession` is headless here; `open_gui` raises
 `stimgen:calibration:CalibrationSession:guiNotAvailable`. `stimgen.util.version_info()` reads the git commit from a
 clone, a submodule gitlink or a linked worktree (or `stimgen_version.json`) without running git.

@@ -389,6 +389,24 @@ classdef Noise < stimgen.StimType
 
     methods (Access = protected)
 
+        function tf = is_inactive_property_(obj, propName)
+            % tf = is_inactive_property_(obj, propName)
+            % The rows propMeta hides are not variant axes either: a
+            % SpectralSlope vector left under any Spectrum but "custom", or
+            % an IRN delay or gain vector with no iteration, changes nothing
+            % in the waveform and used to multiply the combinations.
+            tf = is_inactive_property_@stimgen.StimType(obj, propName);
+            if tf
+                return
+            end
+            switch string(propName)
+                case "SpectralSlope"
+                    tf = ~any(string(obj.Spectrum) == "custom");
+                case {"IRNDelay", "IRNGain"}
+                    tf = ~any(obj.IRNIterations > 0);
+            end
+        end
+
         function s = spectral_shape_(obj, selecting)
             % s = spectral_shape_(obj, selecting)
             % The kind of noise as numbers: Slope (dB/octave), Distribution,
@@ -533,15 +551,17 @@ classdef Noise < stimgen.StimType
                 'itemsData', {{'white', 'pink', 'brown', 'blue', 'violet', 'custom', ...
                                'ltass', 'table'}}, ...
                 'tooltip', stimgen.util.tooltip(obj, 'Spectrum'));
-            if obj.Spectrum == "table"
-                % An action, not a property: the table is a struct, which no
-                % widget edits.
-                m.LoadSpectrumTable = struct('widget', 'button', 'label', 'Spectrum Table', ...
-                    'text', sprintf('Load Spectrum Table... (%d points)', ...
-                        numel(obj.SpectrumTable.Frequency)), ...
-                    'callback', 'load_spectrum_table', ...
-                    'tooltip', stimgen.util.tooltip(obj, 'LoadSpectrumTable'));
-            end
+            % An action, not a property: the table is a struct, which no
+            % widget edits. Always a row, whatever Spectrum is: choosing
+            % "From table" with no table cannot be generated and is rolled
+            % back, so a button that appeared only once "table" was selected
+            % could never be reached. Loading a table selects "table" itself
+            % (set_spectrum_table).
+            m.LoadSpectrumTable = struct('widget', 'button', 'label', 'Spectrum Table', ...
+                'text', sprintf('Load Spectrum Table... (%d points)', ...
+                    numel(obj.SpectrumTable.Frequency)), ...
+                'callback', 'load_spectrum_table', ...
+                'tooltip', stimgen.util.tooltip(obj, 'LoadSpectrumTable'));
             if obj.Spectrum == "custom"
                 m.SpectralSlope = struct('label', 'Spectral Slope (dB/octave)', 'format', '%g', ...
                     'limits', [-24 24], ...

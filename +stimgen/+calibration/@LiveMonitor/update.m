@@ -25,13 +25,21 @@ if d.Phase == "start"
     % Only those panels, though -- a sweep starting must not take a
     % background analysis or a delay probe with it when the host has given
     % those views panels of their own.
-    if d.Stage ~= obj.LastStage_
-        obj.clear_for_("response");
-        if d.Stage == "latency"
+    %
+    % On every start, not only when the stage changes: a second run of the
+    % same sweep drew its points over the committed curve the first one
+    % left. And only the panels this stage DRAWS on: a reference or
+    % background measurement puts nothing on a sweep panel, yet stage_panel
+    % maps any stage it does not know to "tone", so starting one erased the
+    % committed tone curve.
+    obj.clear_for_("response");
+    switch d.Stage
+        case "latency"
             obj.clear_for_("latency");
-        else
+        case {"reference", "background"}
+            % The response panels only.
+        otherwise
             obj.clear_for_(stimgen.calibration.LiveMonitor.stage_panel(d.Stage));
-        end
     end
     obj.LastStage_ = d.Stage;
     obj.PrevSpectrum_ = {[], []};

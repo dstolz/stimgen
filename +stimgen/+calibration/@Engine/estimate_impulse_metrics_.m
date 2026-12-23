@@ -69,7 +69,7 @@ if isfinite(loc.noise_power) && loc.noise_power > 0
 end
 
 m.reflections = obj.estimate_reflections_(h, fs, loc);
-m.decay = obj.decay_times_(h(onset:last), fs, loc.noise_power);
+m.decay = obj.decay_times_(h(onset:last), fs, loc.noise_power, loc.inr_db);
 
 % --- Energy ratios, all integrated from the onset over the truncated decay ---
 e = h(onset:last) .^ 2;
@@ -167,7 +167,7 @@ for i = 1:n
     if ~isfinite(bLoc.onset_index)
         continue
     end
-    d = obj.decay_times_(hb(bLoc.onset_index:bLoc.window_last), fs, bLoc.noise_power);
+    d = obj.decay_times_(hb(bLoc.onset_index:bLoc.window_last), fs, bLoc.noise_power, bLoc.inr_db);
     b.edt_s(i)  = d.edt_s;
     b.t20_s(i)  = d.t20_s;
     b.t30_s(i)  = d.t30_s;

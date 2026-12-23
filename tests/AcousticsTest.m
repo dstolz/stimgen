@@ -95,6 +95,33 @@ classdef AcousticsTest < matlab.unittest.TestCase
             testCase.verifyEqual(S.Leq(c), expected, 'AbsTol', 0.05);
         end
 
+        function soundLevelsWeightAWaveformAsTheStandardTabulates(testCase)
+            % sound_levels applies the A and C networks to a WAVEFORM with
+            % its own evaluation of the analog transfer function; it does
+            % not call weighting_db, whose curve the table test above
+            % checks. At 1 kHz every implementation reads 0 dB, so that
+            % frequency alone says nothing: a bilinear-transformed IIR, the
+            % obvious alternative, reads 7 dB low at 16 kHz on a 48 kHz
+            % converter and would pass. These are sines well away from
+            % 1 kHz against IEC 61672-1 Table 3, at the exact (base-ten)
+            % frequencies behind its nominal 8 and 16 kHz rows; the table is
+            % given to 0.1 dB.
+            fs = 48000;
+            t  = (0:fs-1) / fs;                 % 1 s: whole cycles at each frequency
+            f  = [ 100   1000  7943  15849];
+            A  = [-19.1   0    -1.1   -6.6];
+            C  = [ -0.3   0    -3.0   -8.5];
+            for k = 1:numel(f)
+                y = sqrt(2) * sin(2*pi*f(k)*t);
+                S = stimgen.util.sound_levels(y, fs, 1);
+                z = S.Weightings == "Z";
+                testCase.verifyEqual(S.Leq(S.Weightings == "A") - S.Leq(z), A(k), ...
+                    'AbsTol', 0.15, sprintf('A weighting at %g Hz', f(k)));
+                testCase.verifyEqual(S.Leq(S.Weightings == "C") - S.Leq(z), C(k), ...
+                    'AbsTol', 0.15, sprintf('C weighting at %g Hz', f(k)));
+            end
+        end
+
         function soundLevelsWithoutSensitivityAreDbReOne(testCase)
             fs = 48000;
             t  = (0:fs-1) / fs;
@@ -109,6 +136,66 @@ classdef AcousticsTest < matlab.unittest.TestCase
             S = stimgen.util.sound_levels(0.3 * ones(1, 4800), 48000, 1);
             testCase.verifyTrue(all(isnan(S.Leq)));
             testCase.verifyTrue(isnan(S.peSPL));
+        end
+
+        function broadbandLevelIsTakenAboutTheMean(testCase)
+            % A DC offset on the input is not sound. The broadband rms (and
+            % with it the headline level) is taken about the record's mean,
+            % as the meter levels are; a peak is taken as recorded.
+            fs = 48000;
+            t  = (0:fs/10 - 1) / fs;
+            y  = 0.1 * sin(2*pi*1000*t);
+            req = struct('mode', "rms", 'level_db', NaN, 'calibrated', false);
+
+            clean  = stimgen.util.level_as_calibrated(y, fs, req, 0.05);
+            offset = stimgen.util.level_as_calibrated(y + 0.1, fs, req, 0.05);
+            testCase.verifyEqual(offset.rms_v, clean.rms_v, 'RelTol', 1e-9);
+            testCase.verifyEqual(clean.rms_v, 0.1 / sqrt(2), 'RelTol', 1e-6);
+            testCase.verifyEqual(offset.level_db, clean.level_db, 'AbsTol', 1e-6);
+
+            S = stimgen.util.sound_levels(y + 0.1, fs, 0.05);
+            z = find(S.Weightings == "Z", 1);
+            testCase.verifyEqual(S.Leq(z), offset.level_db, 'AbsTol', 0.01, ...
+                'the headline level and the meter level disagree about one record');
+
+            req.mode = "peak";
+            pk = stimgen.util.level_as_calibrated(y + 0.1, fs, req, 0.05);
+            testCase.verifyEqual(pk.measurement_v, 0.2, 'RelTol', 1e-6);
+        end
+
+        function captureSnrIsMeasuredAsTheLevelIs(testCase)
+            % A click's level is its peak. Its whole-record rms sits near
+            % the noise however far the peak stands clear, and the rms ratio
+            % used to call a click 30 dB above the noise "dominated by
+            % noise".
+            rs = RandStream('mt19937ar', 'Seed', 7);
+            fs = 48000;
+            noise = 1e-3 * randn(rs, 1, round(0.05 * fs));
+            resp  = 1e-3 * randn(rs, 1, round(0.2 * fs));
+            resp(100:104) = resp(100:104) + 0.1;         % a 100 us click
+            capture = struct('response', resp, 'repeats', 1, ...
+                'delay_at_bound', false, 'post_delay_s', 0.05, 'dc_offset_v', 0, ...
+                'noise', struct('rms_v', sqrt(mean(noise .^ 2)), 'record', noise, ...
+                                'n_samples', numel(noise)), ...
+                'headroom', struct('responseClippingLikely', false, 'responsePeakV', 0.1, ...
+                    'responseFlatTopFraction', 0, 'excitationClippingLikely', false, ...
+                    'excitationPeakV', 1, 'assumedFullScaleV', 10));
+
+            rmsSnr  = stimgen.CapturedSignal.capture_snr_db(capture);
+            peakSnr = stimgen.CapturedSignal.capture_snr_db(capture, "peak");
+            testCase.verifyLessThan(rmsSnr, 10);
+            testCase.verifyGreaterThan(peakSnr, 25);
+            testCase.verifyEqual(stimgen.CapturedSignal.capture_snr_db(capture, "rms"), rmsSnr);
+
+            wRms  = stimgen.CapturedSignal.capture_warnings(capture);
+            wPeak = stimgen.CapturedSignal.capture_warnings(capture, "peak");
+            testCase.verifyTrue(any(contains(wRms, "dominated by noise")));
+            testCase.verifyFalse(any(contains(wPeak, "dominated by noise")));
+
+            % An offset that is a material part of the peak is said.
+            capture.dc_offset_v = 0.02;
+            testCase.verifyTrue(any(contains( ...
+                stimgen.CapturedSignal.capture_warnings(capture, "peak"), "DC offset")));
         end
 
         function bandLevelsOnFlatPsd(testCase)

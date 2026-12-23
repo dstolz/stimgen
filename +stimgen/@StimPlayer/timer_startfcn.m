@@ -48,7 +48,8 @@ try
     % Set ISI for the first interval
     obj.get_isi_;
 
-    obj.firstTrigTime = now;
+    obj.firstTrigTime = now;     % the absolute start stamp
+    obj.RunTic_       = tic;     % what elapsed time is measured on (timeSinceStart)
     obj.lastTrigTime  = 0;
 
     obj.update_counter_;

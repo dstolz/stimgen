@@ -22,6 +22,14 @@ classdef NoiseSource < stimgen.components.Component
         Description = "Band-limited Gaussian noise with modulatable amplitude";
     end
 
+    properties (SetAccess = private)
+        % How the most recent render drew its token: the Seed it used and,
+        % for Seed 0, the state the global generator was in just before the
+        % draw, which is what reproduces a token no seed names (see
+        % render_info).
+        LastDraw (1,1) struct = struct()
+    end
+
     properties (Access = private)
         filterCache_ = struct('key', {{}}, 'filt', {{}});
     end
@@ -65,12 +73,30 @@ classdef NoiseSource < stimgen.components.Component
 
             if seed > 0
                 y = randn(RandStream('twister', 'Seed', seed), 1, N);
+                obj.LastDraw = struct('Seed', seed, 'NumSamples', N);
             else
+                % A fresh token from the global generator, as before -- and
+                % the generator's state just before the draw, kept so the
+                % token can be drawn again:
+                %   s = RandStream(d.RngType, 'Seed', d.RngSeed, ...
+                %                  'NormalTransform', d.NormalTransform);
+                %   s.State = d.RngState;  y = randn(s, 1, d.NumSamples);
+                gs = RandStream.getGlobalStream();
+                obj.LastDraw = struct('Seed', 0, 'NumSamples', N, ...
+                    'RngType', string(gs.Type), 'RngSeed', double(gs.Seed), ...
+                    'NormalTransform', string(gs.NormalTransform), ...
+                    'RngState', gs.State);
                 y = randn(1, N);
             end
 
             y = filter(obj.filter_for_(hp, lp, ord, ctx.Fs), y);
             y = obj.fit(y .* obj.expand(p.Amplitude, N), N);
+        end
+
+        function info = render_info(obj)
+            % info = render_info(obj)
+            % LastDraw: enough to draw the last token again, whatever Seed was.
+            info = obj.LastDraw;
         end
 
     end % methods

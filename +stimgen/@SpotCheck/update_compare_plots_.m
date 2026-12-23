@@ -90,7 +90,7 @@ line(axSpec, f, xAbs - max(xAbs), 'Color', stimColor, 'DisplayName', 'stimulus')
 % the RECORDING's reference, not its own, so it lands where it actually sits
 % under that trace instead of being normalized up to fill the axis.
 if ~isempty(c.noise.record) && numel(c.noise.record) >= 16
-    [fn, nAbs] = spectrum_db_(c.noise.record, fs);
+    [fn, nAbs] = noise_floor_db_(c.noise.record, fs, numel(y));
     if ~isempty(fn)
         line(axSpec, fn, nAbs - recRef, 'Color', [0.55 0.55 0.55], ...
             'LineStyle', ':', 'DisplayName', 'noise floor');
@@ -199,6 +199,44 @@ end
 
 f     = (0:half-1) * (fs / nfft);
 magDb = 20 * log10(max(mag, eps));
+end
+
+
+function [f, floorDb] = noise_floor_db_(noise, fs, nRecord)
+% [f, floorDb] = noise_floor_db_(noise, fs, nRecord)
+% The noise floor as it would read in the RECORDING's spectrum.
+%
+% spectrum_db_ scales by the window's coherent gain: a sinusoid reads its
+% amplitude whatever the record length. Noise does not work that way -- what a
+% bin holds of it is its density times the bin's noise bandwidth, and that
+% bandwidth is set by the record's length. The silence before the stimulus is
+% much shorter than the recording, so its own spectrum has far wider bins and
+% holds far more noise per bin: drawn as it was, straight from spectrum_db_,
+% the floor sat 10*log10(nRecord / nNoise) too high -- 13 dB for a 1 s
+% stimulus over the default 50 ms of silence.
+%
+% So: the density of the silence, times the noise bandwidth of one bin of the
+% recording's spectrum, on spectrum_db_'s sine-amplitude scale. This is what
+% stimgen.StimInspector's spectrum tab does for its own floor.
+f       = [];
+floorDb = [];
+
+x = double(noise(:));
+x = x(isfinite(x));
+n = numel(x);
+if n < 16 || nRecord < 16
+    return
+end
+x = x - mean(x);
+
+nfft = max(2^nextpow2(n), 1024);
+[pxx, fv] = periodogram(x, hann(n), nfft, fs, 'psd');
+
+wRec   = hann(nRecord);
+enbwHz = fs * sum(wRec .^ 2) / sum(wRec) ^ 2;
+
+f       = fv(:).';
+floorDb = 20 * log10(max(sqrt(2 .* pxx(:).' .* enbwHz), eps));
 end
 
 

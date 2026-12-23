@@ -336,6 +336,7 @@ classdef StimPlayer < handle
 
         Dirty_ (1,1) logical = false         % Bank edited since it was last loaded or saved
         PauseStartedAt_ (1,1) double = 0     % timeSinceStart when the current pause began
+        RunTic_ = []                         % tic taken with firstTrigTime: the run's monotonic clock
     end
 
     % --- Hardware parameter contract ---
@@ -528,6 +529,17 @@ classdef StimPlayer < handle
 
         % -----------------------------------------------------------------
         function s = get.timeSinceStart(obj)
+            % Elapsed time on a monotonic clock (tic/toc), started with the
+            % run. It was the difference of two wall-clock readings (now),
+            % so a daylight-saving change or a clock synchronization during
+            % a session moved every later StimOrderTime and the ISI being
+            % timed by the same step, and a backward step stalled the
+            % presentation until the clock caught up. firstTrigTime remains
+            % the one absolute stamp of when the run started.
+            if ~isempty(obj.RunTic_)
+                s = toc(obj.RunTic_);
+                return
+            end
             a = (now - 719529) * 86400;
             b = (obj.firstTrigTime - 719529) * 86400;
             s = a - b;

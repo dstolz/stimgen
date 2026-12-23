@@ -291,12 +291,17 @@ startFreq = max(band(1) * 2^(-SWEEP_MARGIN_OCT), eps);
 stopFreq  = min(band(2) * 2^( SWEEP_MARGIN_OCT), maxUsable);
 
 so = stimgen.SweptSine;
+% Held while it is configured: assigned live, each property regenerated the
+% sweep from a half-set object, and the class's default 20 kHz stop is above
+% Nyquist at a low hardware rate until StopFrequency is assigned.
+soHeld = so.hold_updates(true);
 so.Fs             = fs;
 so.Duration       = options.Duration;
 so.StartFrequency = startFreq;
 so.StopFrequency  = stopFreq;
 so.ChirpType      = "log-sine";
 so.ApplyCalibration = false;
+so.hold_updates(soHeld);
 so.update_signal();
 
 base = reshape(so.Signal, 1, []);
@@ -416,6 +421,14 @@ try
         run.passed       = maxErr <= options.ToleranceDb;
         report_(options.IterationFcn, run);
 
+        % Before the loop decides anything: a cancel() that arrived while
+        % this measurement was playing has to end the run here. Checked only
+        % after the two breaks below, as it once was, a cancel during the
+        % LAST measurement -- the one that converges, or the MaxIterations-th
+        % -- was never seen and the filter was stored, where cancel is
+        % documented to store nothing.
+        obj.throw_if_cancelled_();      % pumps the event queue
+
         if maxErr <= options.ToleranceDb
             stopReason = "converged";
             break
@@ -424,7 +437,6 @@ try
             stopReason = "maxIterations";
             break
         end
-        obj.throw_if_cancelled_();      % pumps the event queue
         if obj.FinishRequested_
             % The operator has what they want: keep the best so far.
             stopReason = "stoppedEarly";

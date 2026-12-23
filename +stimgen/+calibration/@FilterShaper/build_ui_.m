@@ -176,10 +176,14 @@ function on_edit_(obj)
 % A control changed: take the controls into Target/FitOptions and show the
 % new target. A fit already on screen no longer describes these settings.
 try
-    obj.read_controls_();
+    obj.read_controls_(false);
     obj.refresh_ui_();
     obj.redraw_();
-    obj.set_status_("Settings changed. Press Fit to measure against them.", false);
+    if any(isfinite(obj.BandDraft_))
+        obj.set_status_("Fit band: enter the other end too, or clear this one for the default band.", false);
+    else
+        obj.set_status_("Settings changed. Press Fit to measure against them.", false);
+    end
 catch ME
     obj.report_error_(ME);
     obj.refresh_ui_();

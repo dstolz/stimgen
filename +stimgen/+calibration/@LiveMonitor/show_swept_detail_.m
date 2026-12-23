@@ -174,8 +174,17 @@ xlim(ax, [min(t), decay_limit_(t, h)]);
 ylim(ax, [-1.1, 1.1]);
 xlabel(ax, 'time (ms)');
 
-draw_marker_(obj, ax, k('ir_arr'), scalar_(m, 'arrival_delay_s') * 1e3, ...
-    [0.10 0.25 0.60], 'arrival');
+% The time axis is zero at the direct sound, so that is where the arrival
+% is. It was drawn at the absolute latency -- several milliseconds along an
+% axis that starts at the arrival -- where it read as a reflection, or fell
+% off the panel. The latency itself goes in the marker's name.
+arrivalMs = scalar_(m, 'arrival_delay_s') * 1e3;
+if isfinite(arrivalMs)
+    draw_marker_(obj, ax, k('ir_arr'), 0, [0.10 0.25 0.60], ...
+        sprintf('arrival (%.2f ms after the excitation)', arrivalMs));
+else
+    draw_marker_(obj, ax, k('ir_arr'), NaN, [0.10 0.25 0.60], 'arrival');
+end
 draw_marker_(obj, ax, k('ir_refl'), first_reflection_ms_(m), ...
     [0.80 0.10 0.10], 'first reflection');
 
@@ -228,7 +237,7 @@ if ~isfinite(tMs)
 end
 h = obj.gobj_(key, @() line(ax, NaN, NaN, LineStyle='--', Color=color, ...
     LineWidth=0.75, DisplayName=name));
-set(h, XData=[tMs tMs], YData=[-1.1 1.1]);
+set(h, XData=[tMs tMs], YData=[-1.1 1.1], DisplayName=name);
 end
 
 % ------------------------------------------------------------------------ %

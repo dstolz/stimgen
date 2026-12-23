@@ -83,7 +83,7 @@ classdef FilterShaper < handle
         build_ui_(obj)
         refresh_ui_(obj)
         redraw_(obj, view)
-        read_controls_(obj)
+        read_controls_(obj, strict)
         results = run_(obj, measureOnly)
         on_iteration_(obj, run)
         set_status_(obj, messageText, isError)
@@ -122,6 +122,7 @@ classdef FilterShaper < handle
     properties (Access = private)
         Figure
         handles struct = struct()
+        BandDraft_ (1,2) double = [NaN NaN]   % a fit band with one end typed so far (read_controls_)
     end
 
     % =====================================================================

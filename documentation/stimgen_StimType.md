@@ -68,6 +68,14 @@ Typical subclass update flow:
 3. apply calibration (`apply_calibration`)
 4. apply gating/windowing (`apply_gate`)
 
+`Signal` holds a waveform only when all four steps succeeded for the settings and the
+calibration the object has now. A generation that fails part-way empties it (it is assigned
+before it is normalized, calibrated and gated, and what is left is none of those), and so
+does assigning `Calibration`, which is not an observable property and regenerates nothing.
+Code that plays or measures a stimulus regenerates when `Signal` is empty, so it meets the
+error, or the new calibration, rather than a stale waveform: after `t.Calibration = cal`,
+call `t.update_signal()` (or let `plot`, `play` or the player do it).
+
 All concrete subclasses follow this order. Calibration must precede gating: `apply_calibration` renormalizes the waveform before scaling it to the voltage returned by the calibration lookup, so any onset/offset ramp applied earlier would be undone.
 
 The voltage a tone/swept-sine lookup returns is the peak of a sine at the requested level. A peak-normalized (`"absmax"`) waveform is scaled to it as it stands; an rms-normalized (`"rms"`) waveform is scaled to that sine's rms, `Engine.LutRmsPerVolt` (1/√2) times the voltage, so both play at the same rms dB SPL for the same `SoundLevel`. Uncalibrated waveforms (`ApplyCalibration` false) keep `apply_normalization`'s nominal scale: unit peak or unit rms. See [What a LUT voltage means](stimgen_calibration.md#what-a-lut-voltage-means).
@@ -106,6 +114,8 @@ Vectorized user properties (for example a `Tone` with `Frequency = [1000 2000 40
 - `VariantSelectorClass`
 - `VariantSelectorConfig`
 - `VariantReselectOnUpdate`
+
+`VariantReselectOnUpdate` does not decide whether `update_signal()` selects: generating a waveform always selects the next combination per `VariantSelectionMode`. The flag governs *reading*: with it on (the default), `selected_value()` called outside an update also selects, and with it off such a read returns the active combination's value. To hold one combination, pin it with `set_variant_index` (or `<` / `>` in a panel); code that only reports should read `active_variant_values`.
 
 Supporting methods include:
 
@@ -340,11 +350,24 @@ samples, `Window` raises `stimgen:StimType:UnknownWindowFcn`, which
 second half onto the offset -- so a window has to be symmetric to gate symmetrically.
 Every entry in the catalog is.
 
+
+A panel edit is one generation: both GUI generators assign the value with regeneration held
+(`hold_updates`) and then generate once. A value the stimulus cannot be generated from is
+rolled back and reported.
+
+A subclass whose `propMeta` hides a property in some mode overrides the protected
+`is_inactive_property_(propName)` to name the same property under the same condition, starting
+from the base call. A property it returns true for is skipped as a variant axis, in the
+parameter summary and in `active_user_properties`; it is still serialized. The base class
+answers for the `Background*` settings.
+
 ### Parameter grouping
 
 Each `propMeta` entry may also declare `group` (`'Waveform'` | `'Level'` |
-`'Timing'` | `'Background'` | `'Variant'`, default `'Waveform'`; a name not on
-that list is not shown at all) and `order` (a numeric sort
+`'Timing'` | `'Background'` | `'Variant'`, default `'Waveform'`; any other name
+is a *custom group* and gets a section of its own, placed after `Waveform` in the order
+`propMeta` first names it, so a misspelt canonical name shows up as an extra section
+rather than disappearing) and `order` (a numeric sort
 key within that group, default last-and-by-declaration-order).
 `stimgen.StimType.group_prop_meta(meta)` buckets a `propMeta()` struct into
 `{groupName, propNames}` sections in that fixed group order; `create_gui`

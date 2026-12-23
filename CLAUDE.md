@@ -333,6 +333,13 @@ Consequences if you touch this:
 - A component declares no tooltip text. Each parameter's hover text is the `Patch` section's
   `<Kind>_<Param>` key in `tooltips.json` (`Oscillator_Frequency`), looked up by `Patch.propMeta`;
   the editor's inspector reads the same `propMeta` entry. A new component needs those keys.
+- A component that draws anything its parameters do not determine (a `NoiseSource` with Seed 0,
+  a `TORC` node's phases) overrides `render_info()`. `Patch.update_signal` captures it per node
+  with the waveform, and `Patch.generation_record` returns it: read from the components at call
+  time it would be missing on a `copy()`, whose components are fresh.
+- In `"Tone"` calibration mode the anchor is taken from the audio path only: the output node
+  and what is patched into `Mixer` inputs. A node routed into any other parameter is a
+  modulator, whatever its frequency.
 - Each node is its own panel section, a *custom group* (`"Osc1 (Oscillator)"`), which
   `group_prop_meta` places between `Waveform` and `Level`.
 - `Patch.apply_calibration` follows `SoundFile`'s: `assert_filter_rate`, `filter_aligned`, then
@@ -345,6 +352,24 @@ signal, so anything `update_signal` raises is downgraded and never reaches the c
 account for this: `Patch.validate_graph_` rejects cycles at *assignment* time rather than at render,
 and `StimPlayer`'s `set_prop_` captures the previous value and rolls it back when the regeneration
 that follows an assignment fails.
+
+**`Signal` is empty unless it is valid.** A generation that fails leaves no waveform:
+`call_update_signal_with_variant_cycle_` and `apply_variant_index_and_update_` empty `Signal` in
+their catch (and release the variant-cycle lock, which is taken *before* selection, so the
+selection runs inside the try). `update_signal` assigns `Signal` before it normalizes, calibrates
+and gates, so whatever a failure leaves behind is none of those. Assigning `Calibration` empties it
+as well (`set.Calibration`): the property is deliberately not observable, because regenerating
+selects the next variant, so the waveform is dropped rather than rebuilt. Every reader that plays
+or measures regenerates on an empty `Signal` (`play_preview`, `capture_stim`, `update_signal_plot`,
+`Playable.start`); do not add one that trusts a non-empty `Signal` it did not just generate, and
+do not catch a generation error without leaving `Signal` empty. `StimPlayer.load_calibration_`
+regenerates the bank itself, each item on its active combination (`set_variant_index`).
+
+**The output range is `StimType.OutputRangeVolts`, judged on the waveform.** `apply_calibration`
+(base, `SoundFile`, `Patch`) compares `max(abs(Signal))` with it, not the table voltage: that
+voltage is a sine's peak, and an rms-normalized waveform peaks several times higher.
+`StimPlayer.update_buffer` refuses a buffer beyond it (and an empty one) before writing, as
+`play_via_hardware_` does for a preview.
 **A vector property in `UserProperties` is a variant axis.** `get_variant_source_values_` scans
 `UserProperties` and treats anything with `numel > 1` as a combination axis, so a property holding
 bulk data — `CapturedSignal.Waveform`, a whole recording — must be left out of it or a million
@@ -367,7 +392,11 @@ its background (`audition_signal`). `StimPlayer`'s hardware Run plays `Signal` a
 - A setting the current type does not use is *inactive* (`is_inactive_background_property_`)
   and skipped by `get_variant_source_values_` and `current_parameter_summary` — otherwise a
   `BackgroundLevel` vector left under `"None"` multiplies the combinations of a stimulus with
-  no background.
+  no background. Those callers ask `is_inactive_property_`, the general form: a subclass whose
+  `propMeta` hides a property in some mode overrides it, starting from the base call, and names
+  the same property under the same condition (`Noise`: `SpectralSlope`, `IRNDelay`, `IRNGain`;
+  `TORC`: the depth of the envelope scale not in use). Hidden in the panel and inactive as a
+  variant axis are one rule; an inactive property is still serialized.
 - Assigning a `Background*` property regenerates `Signal` like any other property. Do not
   special-case it away: the assignment can add or remove a variant axis, which resets the
   active index, and a `Signal` left from the old combination would then be misdescribed. The
@@ -477,6 +506,41 @@ do not restate it. Scaling an rms-normalized waveform to `V` itself played it 3.
 what `tests/LevelConventionTest.m` pins down (offline on a flat table, and through the simulated rig
 the way SpotCheck measures).
 
+**A sweep holds one excitation voltage, and a click's SNR is not a spectral figure.**
+`calibrate_tones`, `calibrate_clicks` and `calibrate_swept_sine` read `ExcitationVoltage` once and
+pass it to `compute_spl_voltage_`, because the engine pumps the event queue between measurements
+and a setting changed mid-run used to be applied to points already played; the CalibrationGui
+setting callbacks ask `settings_locked_()` first and refuse while `Busy_`. For a click,
+`estimate_noise_snr_` with no tone frequency measures how peaked the spectrum is, so the click
+sweep and `test_clicks` use `click_snr_` (response peak over the peak the pre-click noise would
+reach). Mic Sensitivity is not a remembered GUI preference: `set_configuration` marks any value it
+is handed as known.
+
+**A sweep refuses what it cannot measure.** `check_sweep_start_` (all three sweeps) raises when
+`ExcitationVoltage` is above the output ceiling and logs once when the sensitivity is the
+placeholder; `calibrate_tones` drops a frequency at or above Fs/2; `calibrate_clicks` raises
+`noClickResponse` when the record's peak does not stand 6 dB over its noise's (`RecordDuration`
+lengthens the record). The ceiling is `Engine.output_ceiling()` (public; `MaxOutputVoltage`
+lowered to the adapter's `full_scale()`), and the LiveMonitor's committed-table views draw it,
+not `MaxOutputVoltage`. Each table carries `mic_sensitivity`, `mic_sensitivity_known` and
+`measured_on`; nothing rescales a table when the reference is measured again
+(`calibrate_reference` logs the difference, and `Batch` refuses to complete on it).
+`aggregate_headroom_` is the worst case, not the mean. `refine_lut_` does not correct from a
+point whose test recording clipped, does not take a point past the ceiling, and keeps the
+best-tested table when it does not converge. `design_filter` removes `filterTest` and records
+what the taps realize (`realizedCorrectionDb`, `fitErrorDb`) beside the specification.
+
+**A frequency the rate cannot hold is an error.** A class that synthesizes from a frequency calls
+`assert_below_nyquist_(freqHz, what)` in `update_signal` (`Tone`, `FMtone`, `SweptSine`,
+`ContinuousTone`); it empties `Signal` and raises `stimgen:StimType:FrequencyAboveNyquist`. Code
+that configures such an object property by property holds updates while it does (the engine's
+sweeps do), or a default above Nyquist at a low rate fails under the listener on the way.
+
+**A broadband level is taken about the mean.** `level_as_calibrated`'s rms, a capture's
+`noise.rms_v` and `capture_snr_db` remove the mean, as `sound_levels` and `measure_background`
+do; the offset itself is `capture.dc_offset_v`. A peak is taken as recorded, because the click
+table is. `capture_snr_db(capture, mode)` compares peaks for a `"peak"` level.
+
 **A level measured at the peak is labelled dB peSPL.** The click table (and anything
 `level_request` measures in `"peak"` mode — a click, a `SoundFile` with `LevelReference = "peak"`)
 is built from `max(abs(y))/sqrt(2)`: peak-equivalent SPL, baseline-to-peak. It is not comparable
@@ -567,6 +631,10 @@ class, a public method (`refresh_gui_widget`), or duplicate the helper locally; 
 MATLAB's event queue dispatch the timer callback on top of an in-progress frame write. That corrupts
 the read pointers or releases the device mid-`step`, which crashes MATLAB with an access violation.
 Keep the `inFrame_` guard, and keep `halt_()`/`stop()` retiring the timer *before* the device.
+`start()` and `stop()` end in `halt_()` when the device fails under them, so `IsRunning` is never
+left true with no timer. `set_envelope` on a running stream crossfades the envelope *gain*
+(`envelope_gain_` is the one definition, read for the envelope being left as well), and an
+envelope source is built with `ApplyWindow` off: its gate would loop with it.
 Nothing in `tests/` opens the audio device: a test that called `start()` would play through the
 speakers of whoever ran it.
 
@@ -605,7 +673,10 @@ timer stops. A hardware run is written by `autosave_presentation_log_` as the ti
 `PresentationLogDir`; `save_presentation_log` writes any log on request. Both write
 `presentation_log_struct_`, the one layout of a log file, as `bank_struct_` is the one layout of a
 bank (`save_bank` and the snapshot). Anything new a trial should be traceable by goes in a
-stimulus's `generation_record`, not in a new column.
+stimulus's `generation_record`, not in a new column. A row is taken back out when its trigger
+write throws, and `timeSinceStart` is `toc` of a `tic` taken with `firstTrigTime`: do not time a
+run on `now`. The bank runs at one rate: `open_stim` applies it and `update_buffer` refuses an
+item at another (`RunRateMismatch`).
 
 **Error identifiers** follow `stimgen:Class:Reason`. `StimPlayer.format_gui_error_message_` maps
 known identifiers to user-facing guidance — a new user-triggerable error should get a case there.
@@ -632,8 +703,10 @@ restore through `fromStruct` rather than writing another.
 
 **Assigning many properties: hold, assign, release, generate.** `StimType.hold_updates(tf)` (public,
 `Hidden`; returns the state it found) makes `onPropertyChanged` return without regenerating.
-Releasing does not regenerate — the caller calls `update_signal()` itself. `fromStruct` and
-`StimPlayer.apply_remembered_settings_` are the users. A variant-policy edit still invalidates the
+Releasing does not regenerate — the caller calls `update_signal()` itself. `fromStruct`,
+`StimPlayer.apply_remembered_settings_` and both panel edit handlers (`interpret_gui`,
+`set_prop_`) are the users: a panel edit is one assignment and one generation, not the
+listener's plus the handler's. A variant-policy edit still invalidates the
 combination cache while held, and property validation still runs.
 
 **Logging.** `stimgen.util.vprintf(level, [red], msg, ...)`, gated by the global `GVerbosity`

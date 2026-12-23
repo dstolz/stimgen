@@ -31,9 +31,10 @@ end
 
 signal = double(stimObj.audition_signal());
 peak = max(abs(signal));
-if peak > 10
+if peak > stimgen.StimType.OutputRangeVolts
     error('stimgen:StimPlayer:PreviewVoltageOutOfRange', ...
-        'The waveform peaks at %.2f V, beyond the +/-10 V output range.', peak);
+        'The waveform peaks at %.2f V, beyond the +/-%g V output range.', ...
+        peak, stimgen.StimType.OutputRangeVolts);
 end
 
 if isempty(fieldnames(obj.PARAMS)) && ~isempty(obj.Host)

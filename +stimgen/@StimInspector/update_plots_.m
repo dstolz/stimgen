@@ -706,7 +706,16 @@ x = x(:) - mean(x);
 n = numel(x);
 nfft = max(2^nextpow2(n), 1024);
 [pxx, f] = periodogram(x, hann(n), nfft, fs, 'psd');
-fMin = max(5 * fs / n, 10);
+% Where the record starts to resolve a band. Five resolution cells (fs/n)
+% up is far enough for an octave or a third-octave band, whose lowest
+% admitted band is then 3.5 or 1.2 cells wide. A narrower band is not: at
+% the same frequency a 1/6-octave band is 0.6 of a cell wide and a
+% 1/12-octave one 0.3 -- one bin with a band's name on it. So the band
+% must also be at least one cell WIDE, which moves the start up for the
+% fine fractions and leaves the coarse ones where they were.
+cellHz = fs / n;
+halfB  = (10 ^ 0.3) ^ (1 / (2 * frac));              % band edge ratio, IEC 61260 base ten
+fMin   = max([5 * cellHz, 10, cellHz / ((halfB - 1 / halfB) * halfB)]);
 b = stimgen.util.band_levels(pxx, f, f(2) - f(1), frac, fMin, fs / 2);
 lvl = obj.to_db_(sqrt(max(b.power, realmin))) + stimgen.util.weighting_db(b.frequency, wt);
 B = struct('frequency', b.frequency, 'level', lvl, 'edges', b.edges);

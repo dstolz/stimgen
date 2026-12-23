@@ -157,6 +157,13 @@ The tab which was last selected is remembered across MATLAB sessions as the
 `transferTab` preference. Only the selection is: what the panels held belonged
 to a session that has ended.
 
+
+A table's caption gives the date that table was measured. A calibration saved before tables
+carried their own date shows when the calibration last changed, and says so. The output
+ceiling drawn on a committed table is `Engine.output_ceiling()`, the same line the live sweep
+draws. With no measured microphone sensitivity the spectrum's acoustic units are labelled as
+resting on the assumed 1 V/Pa.
+
 ### Choosing how the plots draw
 
 The toolbar's second group is the quick way to change how the panels draw,
@@ -423,7 +430,7 @@ next — which is why they live in a window rather than a row in the Calibration
 section, on the same reasoning as Max Output Voltage and Ambient Temperature
 above.
 
-Every field and toggle in this column **except Notes**, all three settings
+Every field and toggle in this column **except Notes and Mic Sensitivity**, all three settings
 windows' fields, and the whole display state — spectrum unit, weighting overlays,
 ghost, drive-voltage axis, log frequency axis — are remembered across MATLAB sessions as
 `StimCalibrationGui` preferences. They are written when the window closes and
@@ -431,6 +438,19 @@ after each successful measurement start, and reapplied the next time the
 window opens — per field, and only where the engine still holds its factory
 default, so settings carried by a supplied engine, or by a loaded or
 in-progress calibration, always win over remembered ones.
+
+Mic Sensitivity is left out because it is a measurement of the microphone chain attached
+today, not a setting. The engine treats any sensitivity handed to it as known, so a
+remembered one -- typed, measured in an earlier session, or read from another rig's file
+opened only to look at it -- used to come back in a fresh session as a known sensitivity
+that nothing in this session had established. A session now starts with it unknown until
+**Measure Reference** is run, a value is entered, or a calibration is loaded.
+
+The settings windows and **Tone Lookup From Swept Sine** refuse changes while a
+measurement is running, and put their controls back: a sweep that began with one
+excitation voltage, output ceiling, spectral window or AC coupling and ended with another
+would not be one measurement. The engine holds each sweep to the excitation voltage it
+started with for the same reason.
 
 ## Notes
 
@@ -861,6 +881,13 @@ Tone Lookup From Swept Sine, so with that checked it corrects the swept sine
 table. The checkbox itself is a GUI preference (`iterativeCalibration`), not an
 Engine setting.
 
+
+Stopping during the refinement leaves the sweep's table stored as measured, unrefined; the
+status line says so and the plots are redrawn from what the engine holds. The report names
+the table that was corrected, which is the swept-sine table when Tone Lookup From Swept Sine
+is on, and its alert lists points left alone because their test recording clipped or their
+correction would have passed the output ceiling.
+
 ## Calibration Parameter Dialogs
 
 Every run that takes parameters — Measure Background, Calibrate Tones, Calibrate Clicks, Calibrate Swept Sine, Test Tones, Test Clicks and Design Filter — asks for them in a small modal window **before** the run starts. The fields are typed: numbers are numeric edit fields with limits (an out-of-range entry is refused as it is typed), fixed choices are dropdowns, and only a list of numbers is a text field, accepting numbers or a MATLAB expression. OK checks every field, and anything the run would refuse is reported in red in the window, which stays open to be corrected; Cancel or Escape runs nothing. Only then does the window enter the busy state, so a typo is never reported as a red Calibration Error after the button has been pressed. (These replaced six free-text `inputdlg` prompts that were raised inside the busy state.) Each field's tooltip says what it takes. The values are remembered as MATLAB preferences between sessions; a stored value a field would not accept falls back to the default.
@@ -978,6 +1005,11 @@ run is cancellable with Stop. With live plots on, the transfer panel fills in
 the measured level against frequency one requested level at a time — a correct
 table draws a flat line at the level under test.
 
+
+The status line also says how many measured points the verdict rests on, and how many were
+below the SNR floor and so not judged. During the test the reference line on the panel is the
+level under test, not the normative level.
+
 ## Test Clicks
 
 Test Clicks is the same closed loop on the click calibration: `Engine.test_clicks`
@@ -1092,6 +1124,11 @@ Design Filter) finishes first. While one action is running, a second one
 arriving from a menu is refused with a status message rather than started
 inside it. If the figure is deleted outright (`close all force`), the engine
 is still told to stop.
+
+
+Save, Design Filter, Test Filter and Print Summary push the Reference, Mic Sensitivity and
+Normative fields to the engine first, as every run does, so the file and the summary match
+the screen. Notes typed after a save count as unsaved work and are offered a save on close.
 
 ## Runtime Ownership And Independence
 

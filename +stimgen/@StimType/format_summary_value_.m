@@ -18,6 +18,12 @@ elseif isnumeric(value)
         text = string(mat2str(double(value)));
     end
 else
-    text = string(value);
+    % Anything else (a struct, an object) has no one-line text form, and
+    % string() raises for most of them. Name the class rather than fail.
+    try
+        text = strjoin(string(value), ',');
+    catch
+        text = "<" + string(class(value)) + ">";
+    end
 end
 end

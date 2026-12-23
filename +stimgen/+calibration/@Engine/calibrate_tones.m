@@ -54,9 +54,29 @@ obj.assert_adapter_();
 obj.reset_cancel_();
 fs = obj.Fs;
 
-if isempty(freqs)
+usedDefault = isempty(freqs);
+if usedDefault
     freqs = 100 .* 2.^(linspace(0, 9, 50));
-    freqs(freqs > fs * 0.5) = [];
+end
+
+% A tone at or above Fs/2 cannot be produced: the samples describe its alias,
+% and the reading taken "at" the frequency asked for is of whatever sits in
+% that bin. The default list was always trimmed; a list handed in was played
+% as given and its points stored, which also widened the table's apparent
+% span, so a lookup there raised no extrapolation warning either.
+unusable = ~(freqs > 0) | ~isfinite(freqs) | freqs >= fs * 0.5;
+if any(unusable)
+    if ~usedDefault
+        stimgen.util.vprintf(0, 1, ...
+            ['Tone calibration: dropped %d frequency(ies) outside 0 < f < Fs/2 ' ...
+             '(%g Hz), which cannot be produced at this rate: %s'], ...
+            nnz(unusable), fs * 0.5, mat2str(freqs(unusable), 6));
+    end
+    freqs = freqs(~unusable);
+end
+if isempty(freqs)
+    error('stimgen:calibration:Engine:noUsableFrequencies', ...
+        'No tone calibration frequency lies below Fs/2 (%g Hz).', fs * 0.5);
 end
 
 % One table row per frequency, in ascending order. compute_adjusted_voltage
@@ -103,6 +123,14 @@ maxLag = max(round(gapDur * fs), 1);
 % Axis metadata for the live table; identical on every update of this run.
 axisMeta = {'XLabel', "frequency (Hz)", 'XScale', "log", 'XFactor', 1};
 
+% The drive for this whole sweep, read once. ExcitationVoltage is a setting,
+% and the engine pumps the event queue between measurements (throw_if_cancelled_),
+% so a host can change it while the sweep runs. Every excitation is played at
+% this value and every point is solved from it; a change made meanwhile
+% applies to the next sweep.
+excV = obj.ExcitationVoltage;
+obj.check_sweep_start_("tone", excV);
+
 obj.begin_run_();
 obj.emit_live_("tone", "start", 'Table', tone_data, 'Total', n, ...
     'RepeatTotal', repeatCount, axisMeta{:});
@@ -127,7 +155,7 @@ try
         % not hold for this train. GapDuration bounds the delay search --
         % it is the largest delay the segmentation can absorb.
         [seq, xClick, schedule, regionEnd] = obj.add_click_probe_(seq, schedule, maxLag);
-        x = obj.ExcitationVoltage .* seq;
+        x = excV .* seq;
         obj.ExcitationSignal = x;
 
         stimgen.util.vprintf(1, '[%d/%d] Tone train: %d bursts, %.3f-%.3f kHz, %.2f s', ...
@@ -199,7 +227,7 @@ try
                     'Progress', done / (numel(trainStarts) * repeatCount));
                 if obj.ShowLivePlots
                     mAvg = mean(toneMeasAll(1:rep, i), 'omitnan');
-                    [splRep, voltRep] = obj.compute_spl_voltage_(mAvg, "specfreq");
+                    [splRep, voltRep] = obj.compute_spl_voltage_(mAvg, "specfreq", excV);
                     tone_data.measurement(i) = mAvg;
                     tone_data.spl_db(i)      = splRep;
                     tone_data.voltage(i)     = voltRep;
@@ -214,6 +242,7 @@ try
                         'Progress', done / (numel(trainStarts) * repeatCount), ...
                         axisMeta{:}, ...
                         'Metrics', struct('spl_db', splRep, 'voltage', voltRep, ...
+                                          'clipping', toneHeadroomAll(rep, i).responseClippingLikely, ...
                                           'snr_db', toneSnrAll(rep, i), ...
                                           'thd_db', toneThdAll(rep, i), ...
                                           'h2_db', toneH2All(rep, i), ...
@@ -225,7 +254,7 @@ try
 
     for i = 1:n
         m = mean(toneMeasAll(:, i), 'omitnan');
-        [spl, volt] = obj.compute_spl_voltage_(m, "specfreq");
+        [spl, volt] = obj.compute_spl_voltage_(m, "specfreq", excV);
         tone_data.measurement(i) = m;
         tone_data.spl_db(i)      = spl;
         tone_data.voltage(i)     = volt;
@@ -248,7 +277,7 @@ stimgen.util.vprintf(1, ...
     'Conduction delay over %d acquisition(s): median %.2f ms, sd %.3f ms', ...
     nnz(isfinite(delayAll)), conductionDelayS * 1e3, conductionDelaySdS * 1e3);
 cd_out = obj.commit_cal_data_();
-toneSensitivity = tone_data.spl_db(:) - 20*log10(max(obj.ExcitationVoltage, eps));
+toneSensitivity = tone_data.spl_db(:) - 20*log10(max(excV, eps));
 toneRepeatability = obj.repeatability_stats_(toneMeasAll);
 toneHeadroom = obj.aggregate_headroom_(toneHeadroomAll(:));
 toneNoiseFloor = mean(toneNoiseFloorAll, 1, 'omitnan');
@@ -267,6 +296,9 @@ cd_out.tone = struct( ...
     'spl_db',      tone_data.spl_db(:), ...
     'voltage',     tone_data.voltage(:), ...
     'normative_db', obj.NormativeValue, ...
+    'mic_sensitivity', obj.MicSensitivity, ...
+    'mic_sensitivity_known', obj.MicSensitivityKnown, ...
+    'measured_on', datetime('now'), ...
     'burst_duration', burstDur, ...
     'gap_duration',   gapDur, ...
     'conduction_delay_s',    conductionDelayS, ...
@@ -286,6 +318,7 @@ cd_out = obj.drop_stale_dependents_(cd_out, "tone");
 obj.CalibrationData = cd_out;
 obj.CalibrationTimestamp = datetime('now');
 obj.stamp_measurement_();
+obj.report_sweep_clipping_("tone", toneHeadroom);
 
 tone_data.sd_db = obj.level_sd_db_(toneMeasAll);
 obj.emit_live_("tone", "done", 'Table', tone_data, ...

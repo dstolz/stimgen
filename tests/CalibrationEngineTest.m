@@ -48,6 +48,33 @@ classdef CalibrationEngineTest < matlab.unittest.TestCase
             testCase.verifyEqual(eng.MicSensitivity, 0.050, 'RelTol', 2e-3);
         end
 
+        function levelsDoNotDependOnCalibratorLevel(testCase)
+            % The calibrator's ReferenceLevel belongs to the sensitivity and
+            % to nothing after it. One conversion used to add it again on
+            % top of the 20 uPa reference: harmless at the default 94 dB,
+            % 20 dB wrong at 114. The sensitivity alone (above) cannot show
+            % that, so here the same rig is referenced at 94 and at 114 dB
+            % and everything measured afterwards has to agree.
+            tone = cell(1, 2);
+            bg   = zeros(1, 2);
+            levels = [94 114];
+            for k = 1:2
+                rig = SimRigAdapter('CalibratorOn', true, 'CalibratorLevel', levels(k));
+                eng = stimgen.calibration.Engine(rig);
+                eng.set_configuration(ReferenceLevel=levels(k));
+                eng.calibrate_reference();
+                rig.CalibratorOn = false;
+                r = eng.measure_background(0.2, 1);
+                bg(k) = r.spl_db;
+                eng.calibrate_tones([500 1000 2000 4000], 1);
+                tone{k} = eng.CalibrationData.tone;
+            end
+            testCase.verifyEqual(tone{2}.spl_db, tone{1}.spl_db, 'AbsTol', 0.1);
+            testCase.verifyEqual(20*log10(tone{2}.voltage ./ tone{1}.voltage), ...
+                zeros(size(tone{1}.voltage)), 'AbsTol', 0.1);
+            testCase.verifyEqual(bg(2), bg(1), 'AbsTol', 0.5);
+        end
+
         function referenceRefusesASilentRecord(testCase)
             % No calibrator: the record is the room alone, and the step must
             % refuse rather than set a sensitivity from noise.
@@ -255,6 +282,110 @@ classdef CalibrationEngineTest < matlab.unittest.TestCase
             testCase.verifyTrue(startsWith(s, sprintf('Conduction delay: %.2f ms', d.delay_s * 1e3)));
             s = stimgen.calibration.Engine.conduction_delay_report(d, 20);
             testCase.verifyTrue(contains(s, sprintf('Delay            %.3f ms', d.delay_s * 1e3)));
+        end
+
+        function clickSnrTellsAClickFromNoise(testCase)
+            % A click's SNR is its peak over the peak its record's noise
+            % would reach (Engine.click_snr_). On the simulated rig a click
+            % stands tens of dB clear, at every duration -- the spectral
+            % figure this replaced put a clean short click below the 10 dB
+            % floor and so out of the click test's verdict.
+            rig = SimRigAdapter();
+            eng = stimgen.calibration.Engine(rig);
+            eng.calibrate_clicks([1e-4 2e-4 4e-4], 1);
+            snr = eng.CalibrationData.click.metrics.snr_db;
+            testCase.verifyGreaterThan(min(snr), 20);
+
+            r = eng.test_clicks([1e-4 2e-4 4e-4], [], RepeatCount=1);
+            testCase.verifyTrue(any(r.tested(:)));
+            testCase.verifyTrue(all(r.reliable(r.tested)), ...
+                'A clean click was excluded from the verdict as below the SNR floor.');
+
+            % The same sweep with the speaker (all but) disconnected records
+            % noise alone. Its peak used to be stored as the click's level;
+            % the sweep now refuses, and commits nothing.
+            quiet = SimRigAdapter('MidbandPaPerV', 1e-9);
+            engQuiet = stimgen.calibration.Engine(quiet);
+            testCase.verifyError(@() engQuiet.calibrate_clicks([1e-4 2e-4 4e-4], 1), ...
+                'stimgen:calibration:Engine:noClickResponse');
+            testCase.verifyFalse(engQuiet.IsCalibrated);
+
+            % So does a rig whose latency carries the click past the end of
+            % the record -- until the record is made long enough to hold it.
+            slow = SimRigAdapter('DelaySeconds', 0.06);
+            engSlow = stimgen.calibration.Engine(slow);
+            testCase.verifyError(@() engSlow.calibrate_clicks([1e-4 2e-4 4e-4], 1), ...
+                'stimgen:calibration:Engine:noClickResponse');
+            engSlow.calibrate_clicks([1e-4 2e-4 4e-4], 1, RecordDuration=0.2);
+            testCase.verifyGreaterThan(min(engSlow.CalibrationData.click.metrics.snr_db), 20);
+        end
+
+        function sweepsRefuseWhatTheyCannotMeasure(testCase)
+            % A tone at or above Fs/2 is an alias, not a table point; a
+            % drive above the output ceiling is a clipped one; a table of
+            % one point answers at that point and nowhere else.
+            rig = SimRigAdapter();
+            eng = stimgen.calibration.Engine(rig);
+            fs  = eng.Fs;
+
+            eng.calibrate_tones([1000 2000 fs/2 30000], 1);
+            testCase.verifyEqual(eng.CalibrationData.tone.frequency, [1000; 2000]);
+            testCase.verifyError(@() eng.calibrate_tones([fs/2 40000], 1), ...
+                'stimgen:calibration:Engine:noUsableFrequencies');
+
+            % Each table says what it was solved on and when.
+            t = eng.CalibrationData.tone;
+            testCase.verifyEqual(t.mic_sensitivity, eng.MicSensitivity);
+            testCase.verifyFalse(t.mic_sensitivity_known);
+            testCase.verifyClass(t.measured_on, 'datetime');
+
+            one = stimgen.calibration.Engine(SimRigAdapter());
+            one.calibrate_tones(1000, 1);
+            v = one.CalibrationData.tone.voltage;
+            testCase.verifyEqual(one.compute_adjusted_voltage("tone", 1000, one.NormativeValue), ...
+                v, 'RelTol', 1e-12);
+            testCase.verifyError(@() one.compute_adjusted_voltage("tone", 2000, 60), ...
+                'stimgen:calibration:Engine:singlePointTable');
+
+            hot = stimgen.calibration.Engine(SimRigAdapter());
+            hot.set_configuration(ExcitationVoltage=20);     % MaxOutputVoltage is 10
+            testCase.verifyError(@() hot.calibrate_tones([1000 2000], 1), ...
+                'stimgen:calibration:Engine:excitationAboveCeiling');
+            testCase.verifyFalse(hot.IsCalibrated);
+        end
+
+        function repeatedCapturesOfANoisyToneDoNotCancel(testCase)
+            % play_and_capture aligns each repeat on its own correlation
+            % peak, searched on the magnitude so an inverting rig still
+            % aligns. For a tone the lag half a period away scores almost as
+            % well with the opposite sign, and in noise the repeats used to
+            % pick between the two independently: aligned in antiphase,
+            % their average cancelled, and the level read 6 dB or more low.
+            % Later repeats are now held to the first one's polarity, so the
+            % average of four is the level of each, less only the noise the
+            % averaging removes.
+            %
+            % 8 kHz at 48 kHz has six samples a period, and the noise is
+            % raised until the tone stands about 10 dB over it -- the case
+            % that failed in most runs.
+            rig = SimRigAdapter('NoiseVrms', 0.7e-3);
+            eng = stimgen.calibration.Engine(rig);
+            fs  = eng.Fs;
+            t   = (0:round(0.1 * fs) - 1) ./ fs;
+            sig = 0.15 .* sin(2*pi*8000 .* t);
+
+            rmsOf = @(v) sqrt(mean(v .^ 2));
+            for k = 1:6
+                cap  = eng.play_and_capture(sig, Repeats=4);
+                each = zeros(1, size(cap.records, 1));
+                for r = 1:numel(each)
+                    each(r) = rmsOf(cap.records(r, :));
+                end
+                lossDb = 20 * log10(rmsOf(cap.response) / mean(each));
+                testCase.verifyGreaterThan(lossDb, -1.5, ...
+                    sprintf('Capture %d: the average of 4 repeats reads %.1f dB below one repeat.', ...
+                    k, lossDb));
+            end
         end
 
         function loadRejectsOtherExtensions(testCase)

@@ -88,6 +88,11 @@ floor and the speaker's distortion products, so the response only has to stay be
 
 A filter resolves detail down to roughly `2*Fs/taps`; fit lower by using more taps.
 
+
+The fit band's two ends are separate fields and can be typed one at a time: one end alone is
+kept on screen and is not yet a band (the default applies), and it is an error only when
+Measure or Fit is pressed with one end still missing.
+
 ### Fewest taps
 
 For hardware with a tap limit, or to keep the filter's delay down, set `MaxCoefficients = N` (the

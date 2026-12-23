@@ -102,9 +102,16 @@ end
 % Apply level (scalar) calibration for the filtered waveform
 v = C.compute_adjusted_voltage(type,value,level);
 
-if v > 10
-    warning('stimgen:StimType:apply_calibration:OutOfRange', ...
-        'Calculated voltage value > 10 V')
-end
-
+% What clips is the waveform's peak, not the table voltage: v is the peak of
+% a sine, and an rms-normalized waveform (noise, TORC, DMR) scaled to that
+% sine's rms peaks several times higher. Judging v alone let those through
+% without a word.
 obj.Signal = v .* y;
+
+peakV = max(abs(obj.Signal));
+if peakV > stimgen.StimType.OutputRangeVolts
+    warning('stimgen:StimType:apply_calibration:OutOfRange', ...
+        ['%s at %.1f dB peaks at %.2f V (table voltage %.2f V), beyond the ' ...
+         '+/-%g V output range. Reduce Sound Level or check the calibration.'], ...
+        class(obj), level, peakV, v, stimgen.StimType.OutputRangeVolts);
+end

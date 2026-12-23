@@ -56,6 +56,10 @@ s.select_all                                  % FileIndex = 1:NFiles
 Labels default to the file name without its extension, made unique with `_2`, `_3`, … on collision.
 **Removing entries renumbers the rest**, so `FileIndex` is clamped to the new catalog size.
 
+
+`remove_files` renumbers `FileIndex` with the catalog: the selection goes on naming the same
+files, and an entry that named a removed file is dropped.
+
 ### Storing on disk vs. embedded
 
 By default an entry is a reference to a file on disk — banks stay small, and editing the source

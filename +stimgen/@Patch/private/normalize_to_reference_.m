@@ -8,7 +8,9 @@ function y = normalize_to_reference_(y, reference)
 % Parameters:
 %   y         - (1,:) double waveform
 %   reference - "absmax" (largest magnitude), "rms", or "peak" (largest
-%               positive excursion)
+%               magnitude as well: the two differ in what the level MEANS --
+%               a "peak" patch is measured at its peak, in dB peSPL -- not
+%               in how the waveform is normalized)
 %
 % Returns:
 %   y - the waveform divided by that statistic; unchanged when the statistic
@@ -17,7 +19,12 @@ switch string(reference)
     case "rms"
         d = sqrt(mean(y.^2));
     case "peak"
-        d = max(y);
+        % The largest excursion of either sign, as stimgen.SoundFile's
+        % "peak" and the measuring side (stimgen.util.level_as_calibrated)
+        % take it. This was max(y), the largest POSITIVE excursion: a
+        % waveform whose big excursion is negative -- a negative-polarity
+        % click -- was scaled by a smaller positive one, or not at all.
+        d = max(abs(y));
     otherwise % "absmax"
         d = max(abs(y));
 end

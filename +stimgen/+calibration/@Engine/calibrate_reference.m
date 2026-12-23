@@ -64,9 +64,11 @@ end
 % added ReferenceLevel back, counting the calibrator twice: correct at 94 dB
 % by coincidence, and 20 dB wrong at 114.
 pRef = stimgen.calibration.Engine.spl_to_pressure(obj.ReferenceLevel);
+previousSens = obj.MicSensitivity;
 obj.MicSensitivity = r / pRef;
 obj.MicSensitivityKnown = true;
 obj.MicSensitivitySource = "calibrator";
+warn_stale_tables_(obj, previousSens);
 
 % Emitted after MicSensitivity is updated so the spectrum is drawn on the
 % scale the measurement just established, not the one it replaced.
@@ -78,4 +80,40 @@ obj.emit_live_("reference", "done", ...
 
 stimgen.util.vprintf(1, 'Mic sensitivity = %.4f V @ %.1f dB SPL = %.4f V/Pa', ...
     r, obj.ReferenceLevel, obj.MicSensitivity);
+end
+
+
+% ------------------------------------------------------------------------ %
+function warn_stale_tables_(obj, previousSens)
+% Tables swept before this reference were solved on the sensitivity of the
+% time: their levels, and the voltages solved from them, are on that scale.
+% A new sensitivity does not move them, and the file then holds one
+% sensitivity beside tables that disagree with it -- by 26 dB, when the
+% tables were swept on the 1 V/Pa placeholder with a 50 mV/Pa microphone.
+% Nothing here rescales them (a level is re-measured, not recomputed); the
+% difference is stated, per table, so it is not carried into a saved file
+% unnoticed. Each table records the sensitivity it was solved on; one from
+% before that was recorded is compared with the sensitivity just replaced.
+C = obj.CalibrationData;
+if ~isstruct(C) || isempty(C)
+    return
+end
+for name = ["tone", "click", "swept_sine"]
+    if ~isfield(C, name) || isempty(C.(name))
+        continue
+    end
+    was = previousSens;
+    if isfield(C.(name), 'mic_sensitivity') && isscalar(C.(name).mic_sensitivity) ...
+            && isfinite(C.(name).mic_sensitivity) && C.(name).mic_sensitivity > 0
+        was = C.(name).mic_sensitivity;
+    end
+    shiftDb = 20 * log10(obj.MicSensitivity / was);
+    if abs(shiftDb) > 0.05
+        stimgen.util.vprintf(0, 1, ...
+            ['The "%s" table was solved with a microphone sensitivity of %.6g V/Pa; ' ...
+             'the reference just measured is %.6g V/Pa. Its stored levels sit %+.2f dB ' ...
+             'from the new scale, and its voltages are off by as much, until it is ' ...
+             'swept again.'], name, was, obj.MicSensitivity, shiftDb);
+    end
+end
 end

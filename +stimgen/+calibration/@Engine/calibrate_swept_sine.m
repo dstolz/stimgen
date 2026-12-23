@@ -93,6 +93,10 @@ if stopFreq <= max(freqs)
 end
 
 so = stimgen.SweptSine;
+% Held while it is configured: assigned live, each property regenerated the
+% sweep from a half-set object, and the class's default 20 kHz stop is above
+% Nyquist at a low hardware rate until StopFrequency is assigned.
+soHeld = so.hold_updates(true);
 so.Fs = fs;
 so.Duration = duration;
 so.StartFrequency = startFreq;
@@ -100,6 +104,7 @@ so.StopFrequency = stopFreq;
 so.ChirpType = "log-sine";
 so.ApplyCalibration = false;   % the excitation must stay raw; scaling it by an
                                % existing LUT would fold that LUT into the result
+so.hold_updates(soHeld);
 so.update_signal();
 
 % Record past the end of the chirp: play_and_record returns exactly as many
@@ -107,7 +112,12 @@ so.update_signal();
 % the last (highest) frequency is emitted and its decay is never captured.
 % The pad is silence in the excitation only -- sweep.duration below stays the
 % chirp length, which is what sets the harmonic wrap geometry.
-y = obj.ExcitationVoltage .* so.Signal;
+% The drive for this whole sweep, read once: every repeat is played at it and
+% every point solved from it, whatever becomes of the ExcitationVoltage
+% setting while the sweep runs (see compute_spl_voltage_).
+excV = obj.ExcitationVoltage;
+obj.check_sweep_start_("swept sine", excV);
+y = excV .* so.Signal;
 y = [reshape(y, 1, []), zeros(1, round(tailDuration * fs))];
 obj.ExcitationSignal = y;
 
@@ -149,7 +159,7 @@ try
         if obj.ShowLivePlots
             for i = 1:n
                 mAvg = mean(measAll(1:rep, i), 'omitnan');
-                [spl, volt] = obj.compute_spl_voltage_(mAvg, "specfreq");
+                [spl, volt] = obj.compute_spl_voltage_(mAvg, "specfreq", excV);
                 swept_sine_data.measurement(i) = mAvg;
                 swept_sine_data.spl_db(i) = spl;
                 swept_sine_data.voltage(i) = volt;
@@ -178,7 +188,7 @@ try
 
     for i = 1:n
         m = mean(measAll(:, i), 'omitnan');
-        [spl, volt] = obj.compute_spl_voltage_(m, "specfreq");
+        [spl, volt] = obj.compute_spl_voltage_(m, "specfreq", excV);
         swept_sine_data.measurement(i) = m;
         swept_sine_data.spl_db(i)      = spl;
         swept_sine_data.voltage(i)     = volt;
@@ -202,13 +212,16 @@ for rep = 1:repeatCount
     sweptHeadroomAll(rep) = obj.estimate_headroom_(y, responses{rep});
 end
 sweptHeadroom = obj.aggregate_headroom_(sweptHeadroomAll);
-sweptSensitivity = swept_sine_data.spl_db(:) - 20*log10(max(obj.ExcitationVoltage, eps));
+sweptSensitivity = swept_sine_data.spl_db(:) - 20*log10(max(excV, eps));
 cd_out.swept_sine = struct( ...
     'frequency',   freqs(:), ...
     'measurement', swept_sine_data.measurement(:), ...
     'spl_db',      swept_sine_data.spl_db(:), ...
     'voltage',     swept_sine_data.voltage(:), ...
     'normative_db', obj.NormativeValue, ...
+    'mic_sensitivity', obj.MicSensitivity, ...
+    'mic_sensitivity_known', obj.MicSensitivityKnown, ...
+    'measured_on', datetime('now'), ...
     'duration',    duration, ...
     'chirp_type',  "log-sine", ...
     'start_freq',  startFreq, ...
@@ -263,6 +276,7 @@ cd_out = obj.drop_stale_dependents_(cd_out, "swept_sine");
 obj.CalibrationData = cd_out;
 obj.CalibrationTimestamp = datetime('now');
 obj.stamp_measurement_();
+obj.report_sweep_clipping_("swept sine", sweptHeadroom);
 
 swept_sine_data.sd_db = obj.level_sd_db_(measAll);
 obj.emit_live_("swept_sine", "done", 'Table', swept_sine_data, ...

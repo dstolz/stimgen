@@ -52,6 +52,15 @@ classdef FMtone < stimgen.StimType
             % OnsetPhase is in degrees, as in Tone and AMnoise.
             onsetPhase = deg2rad(double(obj.selected_value("OnsetPhase")));
 
+            % The instantaneous frequency swings to Fc + D; that peak has to
+            % be representable, or the top of every cycle is its alias.
+            if fm == 0
+                obj.assert_below_nyquist_(fc, "Carrier Frequency");
+            else
+                obj.assert_below_nyquist_(fc + abs(fd), ...
+                    "Carrier Frequency plus Modulation Depth");
+            end
+
             if fm == 0 || fd == 0
                 % Reduce to pure tone if no modulation
                 phase = 2*pi*fc*t + onsetPhase;

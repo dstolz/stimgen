@@ -700,6 +700,23 @@ classdef TORC < stimgen.StimType
             m = stimgen.StimType.merge_prop_meta(m, propMeta@stimgen.StimType(obj));
         end
 
+
+        function tf = is_inactive_property_(obj, propName)
+            % tf = is_inactive_property_(obj, propName)
+            % Only the active envelope scale's depth is a parameter (and a
+            % row, see propMeta): a vector left in the other one is not a
+            % variant axis.
+            tf = is_inactive_property_@stimgen.StimType(obj, propName);
+            if tf
+                return
+            end
+            switch string(propName)
+                case "ModulationFraction"
+                    tf = obj.EnvelopeScale ~= "Linear";
+                case "ModulationDepth"
+                    tf = obj.EnvelopeScale == "Linear";
+            end
+        end
     end % methods (Access = protected)
 
 

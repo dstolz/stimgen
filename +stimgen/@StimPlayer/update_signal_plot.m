@@ -33,7 +33,19 @@ stimObj = sp.CurrentStimObj;
 if isempty(stimObj.Signal)
     obj.set_computing_(true);
     computingCleanup = onCleanup(@() obj.set_computing_(false));
-    stimObj.update_signal;
+    % A stimulus whose generation fails has no waveform (Signal is emptied
+    % rather than left half-built), so this is where a broken bank item is
+    % met again each time it is selected. Say why and draw it empty; an
+    % uncaught error here would abandon the rest of the selection handling.
+    try
+        stimObj.update_signal;
+    catch ME
+        stimgen.util.vprintf(0, 1, 'StimPlayer: "%s" cannot be generated: %s', ...
+            char(sp.Name), ME.message);
+        obj.set_status_("""" + string(sp.Name) + """ cannot be generated: " ...
+            + string(ME.message), isError=true);
+    end
+    clear computingCleanup;
 end
 
 draw_(h, ax, stimObj, string(sp.Name));

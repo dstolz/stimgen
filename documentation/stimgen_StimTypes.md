@@ -95,6 +95,13 @@ the field's label and value — see `Tone.on_gui_changed` and
 programmatically leaves `WindowDuration` alone, so a save/load round-trip keeps
 whatever was stored.
 
+
+A `Frequency` at or above half the sample rate raises
+`stimgen:StimType:FrequencyAboveNyquist` when the waveform is generated: the samples would be
+those of its alias. `FMtone` (carrier plus deviation), `SweptSine` (stop frequency) and
+`ContinuousTone` raise the same way, as `Noise`, `TORC` and `DMR` do for a band or carrier
+that does not fit.
+
 ## Noise
 
 Gaussian noise band-limited between `HighPass` and `LowPass` by a linear-phase FIR
@@ -185,6 +192,12 @@ raises `stimgen:Noise:FilterTooLong`. `Noise` is also the superclass for `AMnois
 guards the base class's own normalize/calibrate/gate calls while the carrier is only an
 intermediate signal).
 
+
+A vector left in a setting the current choice does not use is not a variant axis:
+`SpectralSlope` under any `Spectrum` but `"custom"`, and `IRNDelay` or `IRNGain` with
+`IRNIterations` 0. The panel hides those rows for the same reason. The **Load Spectrum
+Table...** button is always in the panel, and loading a table selects `"table"`.
+
 ## AMnoise
 
 `stimgen.Noise` carrier with sinusoidal amplitude modulation.
@@ -271,6 +284,13 @@ integration, not a simple phase wobble).
 saved non-zero `FMtone` `OnsetPhase` from an older bank is reinterpreted (1 rad is
 read as 1°); the default of 0 is unaffected.
 
+`ModulationDepth` has changed meaning once as well. The class used to multiply its
+modulation term by an extra 2π, so the deviation was 6.28× the `ModulationDepth` entered;
+that factor was present on 2026-08-02 (commit `0fe1086`) and removed by 2026-08-13
+(`289eaeb`), since when the deviation is `ModulationDepth` itself. A bank saved before the
+change keeps its stored number and now plays 1/6.28 of the deviation it played then: to
+reproduce a stimulus from before it, multiply the old `ModulationDepth` by 2π.
+
 `CalibrationType` is `"filter"` rather than `"tone"` — an FM tone sweeps a band, so it
 is calibrated like broadband material (equalizer/filter LUT) rather than looked up at
 a single frequency.
@@ -289,6 +309,16 @@ Train of rectangular clicks at `Rate`, each `ClickDuration` long, filling `Durat
 | `OnsetDelay` | yes | seconds before the first click |
 | `Truncate` | yes | if false, zero-pads to `Duration` instead of cutting a partial train |
 | `ClickInterval` | — | read-only, `1/Rate` |
+| `RealizedRate` | — | read-only, Hz: the rate the train is generated at, `Fs/round(Fs/Rate)` |
+
+The click period is a whole number of samples, so the train runs at `RealizedRate`,
+which equals `Rate` only where `Fs/Rate` is an integer (1000 Hz at 97656.25 Hz is a
+98-sample period, 996.49 Hz). The train holds the whole periods `Rate` and `Duration`
+describe, as far as whole clicks fit before the end of `Duration`: 10 Hz for 1 s is
+10 clicks. Until this was corrected the count was taken from the rounded period, which
+lost the last click wherever the period rounded up (9 clicks for that train at
+97656.25 Hz, the class defaults); a train generated before then is one click shorter,
+with every other click on the same sample.
 
 Also read-only via the `Dependent` `ClickInterval`. Construction disables the
 inherited window (`ApplyWindow = false`, `WindowFcn = ""`) because clicks are
@@ -485,6 +515,11 @@ panel does). `tests/TORCTest.m` checks both.
 Construction sets `Duration = 0.25` (the paper's value) and disables the inherited
 window (`ApplyWindow = false`, `WindowFcn = ""`): an onset/offset gate breaks the exact
 periodicity the method relies on. Enable it only for single, unrepeated presentations.
+
+
+Only the active envelope scale's depth is a parameter: a vector left in `ModulationFraction`
+while `EnvelopeScale` is `"dB"` (or in `ModulationDepth` while it is `"Linear"`) is not a
+variant axis.
 
 ## DMR
 
