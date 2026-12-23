@@ -80,6 +80,13 @@ clickHeadroomAll = repmat(stimgen.calibration.Engine.empty_headroom_(), repeatCo
 % Axis metadata for the live table; identical on every update of this run.
 axisMeta = {'XLabel', "click duration (\mus)", 'XScale', "log", 'XFactor', 1e6};
 
+% The drive for this whole sweep, read once. ExcitationVoltage is a setting,
+% and the engine pumps the event queue between measurements (throw_if_cancelled_),
+% so a host can change it while the sweep runs. Every excitation is played at
+% this value and every point is solved from it; a change made meanwhile
+% applies to the next sweep.
+excV = obj.ExcitationVoltage;
+
 obj.begin_run_();
 obj.emit_live_("click", "start", 'Table', click_data, 'Total', n, ...
     'RepeatTotal', repeatCount, axisMeta{:});
@@ -91,7 +98,7 @@ try
         so.ClickDuration = durs(i);
         so.update_signal();
 
-        y = obj.ExcitationVoltage .* so.Signal;
+        y = excV .* so.Signal;
         obj.ExcitationSignal = y;
 
         m = 0;
@@ -119,7 +126,7 @@ try
                 'Progress', ((i - 1) * repeatCount + rep) / (n * repeatCount));
             if obj.ShowLivePlots
                 mAvg = mean(clickMeasAll(1:rep, i), 'omitnan');
-                [splRep, voltRep] = obj.compute_spl_voltage_(mAvg, "peak");
+                [splRep, voltRep] = obj.compute_spl_voltage_(mAvg, "peak", excV);
                 click_data.measurement(i) = mAvg;
                 click_data.spl_db(i)      = splRep;
                 click_data.voltage(i)     = voltRep;
@@ -132,7 +139,7 @@ try
             end
         end
         m = m ./ repeatCount;
-        [spl, volt] = obj.compute_spl_voltage_(m, "peak");
+        [spl, volt] = obj.compute_spl_voltage_(m, "peak", excV);
 
         click_data.measurement(i) = m;
         click_data.spl_db(i)      = spl;
@@ -146,7 +153,7 @@ catch ME
 end
 
 cd_out = obj.commit_cal_data_();
-clickSensitivity = click_data.spl_db(:) - 20*log10(max(obj.ExcitationVoltage, eps));
+clickSensitivity = click_data.spl_db(:) - 20*log10(max(excV, eps));
 clickRepeatability = obj.repeatability_stats_(clickMeasAll);
 clickHeadroom = obj.aggregate_headroom_(clickHeadroomAll(:));
 clickNoiseFloor = mean(clickNoiseFloorAll, 1, 'omitnan');

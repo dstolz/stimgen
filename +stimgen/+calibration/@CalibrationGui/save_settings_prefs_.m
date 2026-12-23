@@ -7,12 +7,13 @@ function save_settings_prefs_(obj)
 % engine immediately and may be closed by now, so the engine is
 % where what the user last set lives -- and is why the
 % temperature is written in Celsius and the ramp in seconds, the
-% units they are read back in. Never throws: this runs on the
+% units they are read back in. The microphone sensitivity is left
+% out: it is a measurement, not a setting (see
+% restore_engine_settings_). Never throws: this runs on the
 % window's close path.
 try
     obj.set_pref_('ReferenceLevel',     sprintf('%.15g', obj.RefLevelField.Value));
     obj.set_pref_('ReferenceFrequency', sprintf('%.15g', obj.RefFreqField.Value));
-    obj.set_pref_('MicSensitivity',     sprintf('%.15g', obj.MicSensField.Value));
     obj.set_pref_('AmbientTemperature', sprintf('%.15g', obj.Engine.AmbientTemperature));
     obj.set_pref_('NormativeValue',     sprintf('%.15g', obj.NormativeField.Value));
     obj.set_pref_('ExcitationVoltage',  sprintf('%.15g', obj.Engine.ExcitationVoltage));

@@ -423,7 +423,7 @@ next — which is why they live in a window rather than a row in the Calibration
 section, on the same reasoning as Max Output Voltage and Ambient Temperature
 above.
 
-Every field and toggle in this column **except Notes**, all three settings
+Every field and toggle in this column **except Notes and Mic Sensitivity**, all three settings
 windows' fields, and the whole display state — spectrum unit, weighting overlays,
 ghost, drive-voltage axis, log frequency axis — are remembered across MATLAB sessions as
 `StimCalibrationGui` preferences. They are written when the window closes and
@@ -431,6 +431,19 @@ after each successful measurement start, and reapplied the next time the
 window opens — per field, and only where the engine still holds its factory
 default, so settings carried by a supplied engine, or by a loaded or
 in-progress calibration, always win over remembered ones.
+
+Mic Sensitivity is left out because it is a measurement of the microphone chain attached
+today, not a setting. The engine treats any sensitivity handed to it as known, so a
+remembered one -- typed, measured in an earlier session, or read from another rig's file
+opened only to look at it -- used to come back in a fresh session as a known sensitivity
+that nothing in this session had established. A session now starts with it unknown until
+**Measure Reference** is run, a value is entered, or a calibration is loaded.
+
+The settings windows and **Tone Lookup From Swept Sine** refuse changes while a
+measurement is running, and put their controls back: a sweep that began with one
+excitation voltage, output ceiling, spectral window or AC coupling and ended with another
+would not be one measurement. The engine holds each sweep to the excitation voltage it
+started with for the same reason.
 
 ## Notes
 

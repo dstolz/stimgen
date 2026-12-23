@@ -19,6 +19,16 @@ if ~isempty(prevAdapter)
     eng.set_adapter(prevAdapter);
 end
 obj.Engine = eng;
+% A Filter Shaper opened before the load is on the engine just replaced. A
+% fit run from it would drive the hardware and store its filter in an engine
+% nothing else refers to -- not marked unsaved here, not written by Save --
+% and this window's Stop would cancel the loaded engine, not the one playing.
+% Close it; Tools > Filter Shaper opens one on the loaded calibration.
+shaper = obj.FilterShaper_;
+if ~isempty(shaper) && isvalid(shaper)
+    delete(shaper);
+end
+obj.FilterShaper_ = [];
 % The monitor follows an engine, not this object; a load that
 % swaps the engine has to move it across or it would keep
 % rendering the discarded one. The delay listener follows the

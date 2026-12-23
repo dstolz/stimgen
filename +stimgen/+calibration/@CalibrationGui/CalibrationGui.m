@@ -433,6 +433,7 @@ classdef CalibrationGui < handle
         on_excitation_settings_(obj)
         build_excitation_dialog_(obj, g)
         on_excitation_setting_changed_(obj)
+        tf = settings_locked_(obj)
         sync_excitation_dialog_(obj)
         build_calibration_section_(obj, g)
         build_verification_section_(obj, g)

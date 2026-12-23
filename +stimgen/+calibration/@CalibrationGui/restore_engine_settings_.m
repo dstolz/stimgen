@@ -10,11 +10,19 @@ function restore_engine_settings_(obj)
 % Every value here is in the unit the Engine property holds --
 % the temperature in Celsius (as its field shows it), the ramp in
 % seconds, not the milliseconds its field shows.
+%
+% The microphone sensitivity is NOT among them. It is a measurement of the
+% microphone chain attached today, not a setting, and set_configuration marks
+% any value handed to it as known ("manual"). Remembered like the others, the
+% number last left in the field -- typed, measured last month, or read from
+% another rig's file opened only to look at it -- came back in a fresh engine
+% as a known sensitivity, and every level, sweep and saved file after that
+% stood on it. A session starts with the sensitivity unknown until it is
+% measured, entered or loaded.
 factory = stimgen.calibration.Engine();
 numericPairs = {
     'ReferenceLevel',     obj.RefLevelField.Limits
     'ReferenceFrequency', obj.RefFreqField.Limits
-    'MicSensitivity',     obj.MicSensField.Limits
     'AmbientTemperature', obj.AmbientTempLimitsC
     'NormativeValue',     obj.NormativeField.Limits
     'ExcitationVoltage',  [eps, 10]

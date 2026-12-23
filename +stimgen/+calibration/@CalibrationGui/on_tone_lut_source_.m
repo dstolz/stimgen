@@ -1,6 +1,12 @@
 function on_tone_lut_source_(obj)
 % Applies immediately rather than at the next run: the source
 % choice affects lookups on committed data, not measurements.
+% Not while a run is in progress, though: a tone test or a refinement looks
+% up the table it is verifying as it goes, and the choice decides which.
+if obj.settings_locked_()
+    obj.ToneSweptSineCheck.Value = obj.Engine.ToneLutSource == "swept_sine";
+    return
+end
 if obj.ToneSweptSineCheck.Value
     obj.Engine.set_configuration(ToneLutSource="swept_sine");
     C = obj.Engine.CalibrationData;

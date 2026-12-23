@@ -4,6 +4,10 @@ function on_spectral_setting_changed_(obj)
 % so the choice is answered on screen rather than at the next
 % sweep. Nothing already in a lookup table is recomputed -- those
 % numbers are what their own measurement found.
+if obj.settings_locked_()
+    obj.sync_hardware_dialog_();
+    return
+end
 try
     obj.Engine.set_configuration( ...
         SpectralWindow=obj.SpectralWindowDrop.Value, ...

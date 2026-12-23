@@ -722,7 +722,7 @@ classdef Engine < handle
         [lag, atBound, curve] = align_response_(obj, x, y, maxLag) % Bulk acquisition delay by cross-correlation.
         [exBurst, rsBurst, rsSteady, steadySpan] = extract_burst_(obj, x, response, s, lag) % Cut one scheduled burst from an excitation/response pair.
         [name, lut] = resolve_tone_lut_(obj) % Which LUT serves tone lookups, and its contents.
-        [spl_db, voltage] = compute_spl_voltage_(obj, measurement, mode) % Convert measurement to SPL and normative voltage.
+        [spl_db, voltage] = compute_spl_voltage_(obj, measurement, mode, excitationV) % Convert measurement to SPL and normative voltage.
         [noiseFloorDb, snrDb] = estimate_noise_snr_(obj, y, fs, toneFreq) % Estimate noise floor and SNR.
         snrDb = click_snr_(obj, excitation, response) % A click's peak over the peak of its record's noise.
         results = analyze_background_(obj, records, fs, options) % Reduce silent records to the background analysis.

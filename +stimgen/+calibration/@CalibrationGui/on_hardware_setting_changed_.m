@@ -1,4 +1,8 @@
 function on_hardware_setting_changed_(obj)
+if obj.settings_locked_()
+    obj.sync_hardware_dialog_();
+    return
+end
 try
     obj.Engine.set_configuration( ...
         MaxOutputVoltage=obj.MaxOutputField.Value, ...
