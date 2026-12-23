@@ -44,7 +44,7 @@ function rec = capture_stim(obj, ~, ~)
 % Example:
 %   sp = stimgen.StimPlayer;
 %   sp.open_stim(stimgen.Tone('Frequency', 4000, 'SoundLevel', 70));
-%   sp.load_calibration_('rigB.esgc');
+%   % Calibration > Load Calibration (Ctrl+K), choosing rigB.esgc
 %   sp.CaptureAdapter = stimgen.calibration.WindowsSoundCardAdapter(SampleRate=96000);
 %   rec = sp.capture_stim;
 %
