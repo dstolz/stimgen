@@ -144,7 +144,7 @@ in the inspector guide for what each view shows.
 ```matlab
 sp = stimgen.StimPlayer;
 sp.open_stim(stimgen.Tone('Frequency', 4000, 'SoundLevel', 70));
-sp.load_calibration_('rigB.esgc');       % or Calibration > Load Calibration
+% Calibration > Load Calibration (Ctrl+K), choosing rigB.esgc
 sp.CaptureAdapter = stimgen.calibration.WindowsSoundCardAdapter(SampleRate=96000);
 rec = sp.capture_stim;                   % or press the microphone button
 ```
@@ -782,6 +782,17 @@ all and **Cancel** (the default) abandons the run without changing anything:
 `playback_control("Run")` shows the same dialog, so a host driving the
 session programmatically is asked too. `"Run"` while a session is already
 running is refused rather than restarting it.
+
+Two things are checked at every buffer load rather than listed here, because
+they depend on the combination being loaded: a waveform peaking beyond the
+output range (`StimType.OutputRangeVolts`, ±10 V) and a stimulus with no
+waveform at all (one whose generation failed). Either stops the run, with
+`stimgen:StimPlayer:RunVoltageOutOfRange` or `stimgen:StimPlayer:RunSignalEmpty`,
+before the buffer is written: the converter would clip the first, and the log
+would record both at the level requested. A level series therefore has to fit
+the range at its highest level. (`apply_calibration` warns when it generates
+such a waveform; it used to judge the table voltage of a sine, which an
+rms-normalized noise exceeds several times over at its peak.)
 
 ## Saving and loading banks
 

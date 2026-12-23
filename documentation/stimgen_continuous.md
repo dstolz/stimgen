@@ -19,7 +19,10 @@ Source classes:
 
 - **Gapless, indefinite playback** through the sound card, driven by the stimulus object itself.
 - **Click-free parameter changes.** Editing `Frequency` (or any other parameter) while running
-  crossfades to the new waveform instead of restarting it.
+  crossfades to the new waveform instead of restarting it. The exception is `Fs`: an open
+  audio device keeps the rate it was opened at, so a change of sample rate fades out, reopens
+  the device at the new rate and fades in again. If the device will not open at that rate
+  the stream stays stopped and the log says why.
 - **Envelope modulation by another `StimType`.** Any stimulus object can act as the modulator; its
   waveform becomes a gain applied to the carrier, either looping continuously or fired one shot at a
   time.

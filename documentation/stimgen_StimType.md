@@ -68,6 +68,14 @@ Typical subclass update flow:
 3. apply calibration (`apply_calibration`)
 4. apply gating/windowing (`apply_gate`)
 
+`Signal` holds a waveform only when all four steps succeeded for the settings and the
+calibration the object has now. A generation that fails part-way empties it (it is assigned
+before it is normalized, calibrated and gated, and what is left is none of those), and so
+does assigning `Calibration`, which is not an observable property and regenerates nothing.
+Code that plays or measures a stimulus regenerates when `Signal` is empty, so it meets the
+error, or the new calibration, rather than a stale waveform: after `t.Calibration = cal`,
+call `t.update_signal()` (or let `plot`, `play` or the player do it).
+
 All concrete subclasses follow this order. Calibration must precede gating: `apply_calibration` renormalizes the waveform before scaling it to the voltage returned by the calibration lookup, so any onset/offset ramp applied earlier would be undone.
 
 The voltage a tone/swept-sine lookup returns is the peak of a sine at the requested level. A peak-normalized (`"absmax"`) waveform is scaled to it as it stands; an rms-normalized (`"rms"`) waveform is scaled to that sine's rms, `Engine.LutRmsPerVolt` (1/√2) times the voltage, so both play at the same rms dB SPL for the same `SoundLevel`. Uncalibrated waveforms (`ApplyCalibration` false) keep `apply_normalization`'s nominal scale: unit peak or unit rms. See [What a LUT voltage means](stimgen_calibration.md#what-a-lut-voltage-means).

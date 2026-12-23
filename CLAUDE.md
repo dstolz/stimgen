@@ -345,6 +345,24 @@ signal, so anything `update_signal` raises is downgraded and never reaches the c
 account for this: `Patch.validate_graph_` rejects cycles at *assignment* time rather than at render,
 and `StimPlayer`'s `set_prop_` captures the previous value and rolls it back when the regeneration
 that follows an assignment fails.
+
+**`Signal` is empty unless it is valid.** A generation that fails leaves no waveform:
+`call_update_signal_with_variant_cycle_` and `apply_variant_index_and_update_` empty `Signal` in
+their catch (and release the variant-cycle lock, which is taken *before* selection, so the
+selection runs inside the try). `update_signal` assigns `Signal` before it normalizes, calibrates
+and gates, so whatever a failure leaves behind is none of those. Assigning `Calibration` empties it
+as well (`set.Calibration`): the property is deliberately not observable, because regenerating
+selects the next variant, so the waveform is dropped rather than rebuilt. Every reader that plays
+or measures regenerates on an empty `Signal` (`play_preview`, `capture_stim`, `update_signal_plot`,
+`Playable.start`); do not add one that trusts a non-empty `Signal` it did not just generate, and
+do not catch a generation error without leaving `Signal` empty. `StimPlayer.load_calibration_`
+regenerates the bank itself, each item on its active combination (`set_variant_index`).
+
+**The output range is `StimType.OutputRangeVolts`, judged on the waveform.** `apply_calibration`
+(base, `SoundFile`, `Patch`) compares `max(abs(Signal))` with it, not the table voltage: that
+voltage is a sine's peak, and an rms-normalized waveform peaks several times higher.
+`StimPlayer.update_buffer` refuses a buffer beyond it (and an empty one) before writing, as
+`play_via_hardware_` does for a preview.
 **A vector property in `UserProperties` is a variant axis.** `get_variant_source_values_` scans
 `UserProperties` and treats anything with `numel > 1` as a combination axis, so a property holding
 bulk data — `CapturedSignal.Waveform`, a whole recording — must be left out of it or a million
@@ -476,6 +494,16 @@ stimulus is scaled to `V`; an rms-normalized one (`Noise`, `AMnoise`, `AttackMod
 do not restate it. Scaling an rms-normalized waveform to `V` itself played it 3.01 dB high, which is
 what `tests/LevelConventionTest.m` pins down (offline on a flat table, and through the simulated rig
 the way SpotCheck measures).
+
+**A sweep holds one excitation voltage, and a click's SNR is not a spectral figure.**
+`calibrate_tones`, `calibrate_clicks` and `calibrate_swept_sine` read `ExcitationVoltage` once and
+pass it to `compute_spl_voltage_`, because the engine pumps the event queue between measurements
+and a setting changed mid-run used to be applied to points already played; the CalibrationGui
+setting callbacks ask `settings_locked_()` first and refuse while `Busy_`. For a click,
+`estimate_noise_snr_` with no tone frequency measures how peaked the spectrum is, so the click
+sweep and `test_clicks` use `click_snr_` (response peak over the peak the pre-click noise would
+reach). Mic Sensitivity is not a remembered GUI preference: `set_configuration` marks any value it
+is handed as known.
 
 **A level measured at the peak is labelled dB peSPL.** The click table (and anything
 `level_request` measures in `"peak"` mode — a click, a `SoundFile` with `LevelReference = "peak"`)
