@@ -932,7 +932,7 @@ otherwise written only by the calibration runs themselves.
 | `filter` | `design_filter` | `digitalFilter` object, or `[]` |
 | `filterGrpDelay` | `design_filter` | filter group delay in samples (0 until filter is designed) |
 | `filterSource` | `design_filter` | `"tone"` or `"swept_sine"` — which LUT the filter was designed from |
-| `filterDesign` | `design_filter` | struct recording the options the filter was designed with, plus `correctionDb` (the achieved correction span), `sampleRate` and `designedOn` |
+| `filterDesign` | `design_filter` | struct recording the options the filter was designed with, plus `correctionDb` (the correction span of the specification), `realizedCorrectionDb` (the span the taps realize on the same grid), `fitErrorDb` (the worst departure between the two), `sampleRate` and `designedOn` |
 | `toneTest` | `test_tones` | struct recording the tone-LUT verification run: the `frequency`-by-`level_db` grid, `lut_source`, `drive_voltage`, `measured_spl_db`, `error_db`, `sd_db`, `snr_db`, `thd_db`, the `tested`/`reliable`/`clipping`/`extrapolated` masks, summary statistics (`max_abs_error_db`, `rms_error_db`, `bias_db`, per-level and per-frequency breakdowns, `worst`), `skipped`, the criteria applied, `passed`, and `testedOn` |
 | `clickTest` | `test_clicks` | struct recording the click-LUT verification run: the `duration`-by-`level_db` grid, `drive_voltage`, `measured_spl_db`, `error_db`, `sd_db`, `snr_db`, the `tested`/`reliable`/`clipping`/`extrapolated` masks, summary statistics (`max_abs_error_db`, `rms_error_db`, `bias_db`, per-level and per-duration breakdowns, `worst`), `skipped`, the criteria applied, `passed`, and `testedOn` |
 | `filterTest` | `test_filter` | struct recording the verification run: sampled `frequency`, `band`, `unfiltered`/`filtered` levels and flatness statistics (`ripple_db`, `flatness_std_db`), the improvement, `passed`, and `testedOn` |
@@ -976,7 +976,9 @@ Only the *shape* of the response matters: `stimgen.StimType.apply_calibration` r
 | `SampleRate` | `0` (adapter) | Rate in Hz the filter will be run at. Set it to design for hardware other than the attached adapter, or with no adapter at all — see [Changing The Design Sample Rate](#changing-the-design-sample-rate) |
 | `ShowResponse` | `true` | Open the design in `fvtool`, replacing the window from the previous design |
 
-Results are recorded in `CalibrationData.filterDesign`, so a saved `.esgc` says how its filter was made — including `correctionDb`, the correction span the design actually asked for.
+Results are recorded in `CalibrationData.filterDesign`, so a saved `.esgc` says how its filter was made — including `correctionDb`, the correction span the design asked for, `realizedCorrectionDb`, the span the taps realize, and `fitErrorDb`, the worst departure between specification and taps. A filter too short for its specification realizes only part of it (the default length is the number of table points); a departure above 3 dB is logged and shown in the status line. Raise `NumCoefficients` when that happens.
+
+A redesign removes `CalibrationData.filterTest`: that record described the previous filter, so the new one reads as untested until `test_filter` is run again.
 
 ### Changing The Design Sample Rate
 

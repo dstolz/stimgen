@@ -100,7 +100,7 @@ repeatSpl = toSpl(rmsV);
 rangeDb   = max(repeatSpl) - min(repeatSpl);
 
 % --- Averaged power spectrum ----------------------------------------------
-[pxx, f] = welch_average_(records, fs, obj.spectral_options());
+[pxx, f, resHz] = welch_average_(records, fs, obj.spectral_options());
 df = f(2) - f(1);
 
 % --- Broadband A-weighted level -------------------------------------------
@@ -134,7 +134,7 @@ spectrum = rmfield(spectrum, {'edges', 'fraction'});
 
 % --- Tonal components ------------------------------------------------------
 peaks = tonal_peaks_(pxx, f, df, fs, toSpl, ...
-    options.TonalProminenceDb, options.MaxPeaks);
+    options.TonalProminenceDb, options.MaxPeaks, resHz);
 mains = mains_components_(peaks, df);
 
 % --- Findings --------------------------------------------------------------
@@ -208,8 +208,13 @@ results.flags               = flags;
 end
 
 % ------------------------------------------------------------------------ %
-function [pxx, f] = welch_average_(records, fs, spec)
+function [pxx, f, resHz] = welch_average_(records, fs, spec)
 % Power-averaged Welch spectrum over every record, on one frequency axis.
+%
+% resHz is fs over the SEGMENT length: the spacing the window's main lobe is
+% measured in. It equals the bin spacing f(2)-f(1) only when the transform is
+% not zero-padded (SpectralFftLength); padded, the bins are finer than that
+% and a line's main lobe covers proportionally more of them.
 %
 % The window is sized for a few hertz of resolution -- fine enough to separate
 % a mains harmonic from the floor it sits on -- but never more than a quarter
@@ -242,6 +247,7 @@ for k = 1:numel(records)
     end
 end
 pxx = pxx ./ numel(records);
+resHz = fs / nwin;
 end
 
 % ------------------------------------------------------------------------ %
@@ -262,7 +268,7 @@ b = struct( ...
 end
 
 % ------------------------------------------------------------------------ %
-function p = tonal_peaks_(pxx, f, df, fs, toSpl, promDb, maxPeaks)
+function p = tonal_peaks_(pxx, f, df, fs, toSpl, promDb, maxPeaks, resHz)
 % Narrowband components standing above the local spectral floor.
 %
 % Prominence is measured against a running median rather than an absolute
@@ -303,10 +309,19 @@ idx = idx(order(1:min(maxPeaks, numel(order))));
 % quadratic fit through the peak instead of the bin centre: a line almost never
 % lands on one, and at a few hertz per bin the difference is what separates
 % "60 Hz mains" from "58.6 Hz, something".
+%
+% "The bins around the peak" is two SEGMENT bins either side -- the window's
+% main lobe -- which is two FFT bins only when the transform is not padded.
+% A fixed +/-2 FFT bins took a shrinking slice of the lobe as the padding
+% grew: 1.5 dB low at 4x, 4.0 dB low at 8x SpectralFftLength.
+if nargin < 8 || ~isfinite(resHz) || resHz <= 0
+    resHz = df;
+end
+half = max(2, round(2 * resHz / df));
 lvl  = nan(1, numel(idx));
 fRef = nan(1, numel(idx));
 for k = 1:numel(idx)
-    span = max(idx(k) - 2, 1) : min(idx(k) + 2, numel(pxx));
+    span = max(idx(k) - half, 1) : min(idx(k) + half, numel(pxx));
     lvl(k)  = toSpl(sqrt(max(sum(pxx(span)) * df, realmin)));
     fRef(k) = refine_peak_(pxxDb, f, idx(k), df);
 end

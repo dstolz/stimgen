@@ -7,6 +7,13 @@ function design_filter(obj, source, options)
 % CalibrationData.filterSource and CalibrationData.filterDesign.
 % Requires a completed tone or swept sine calibration.
 %
+% filterDesign.correctionDb is the span of the specification;
+% filterDesign.realizedCorrectionDb is the span the taps realize on the same
+% grid and filterDesign.fitErrorDb the worst departure between the two
+% (both peak-referenced). A short filter realizes less than it was asked
+% for, and a departure above 3 dB is logged. A redesign removes
+% CalibrationData.filterTest: that record described the previous filter.
+%
 % The LUT is resampled onto a dense design grid before the filter is fitted,
 % so the design is no longer tied to how many frequencies were measured:
 % NumCoefficients sets the filter length, Interpolation/FrequencyScale set how
@@ -247,6 +254,24 @@ amp = 10 .^ (mag / 20);
 % --- [DC, grid, Nyquist] specification and the fit itself ------------------
 [filt, gd, nSpec] = obj.arbmag_fir_(fGrid, amp, nOrd, fs, options.DesignMethod);
 
+% --- What the taps actually do ----------------------------------------------
+% correctionDb above is the span of the SPECIFICATION. A filter too short for
+% it realizes a fraction of that span (the default length is the number of
+% table points, which is a few dozen taps), and nothing used to say so: the
+% summary read "correction span 11.5 dB" for a filter that corrected 1.7.
+% The realized response is evaluated on the design grid and kept beside it.
+realDb = 20 * log10(max(abs(freqz(double(filt.Coefficients(:)).', 1, fGrid, fs)), eps));
+realDb = realDb(:);
+realizedCorrectionDb = max(realDb) - min(realDb);
+fitErrorDb = max(abs((realDb - max(realDb)) - (mag(:) - max(mag))));
+
+% A new equalizer is an untested one. The previous filter's test record
+% described the previous filter; left in place, describe(), the Filter Test
+% tab and the saved file all reported this design as verified.
+if isfield(obj.CalibrationData, 'filterTest')
+    obj.CalibrationData = rmfield(obj.CalibrationData, 'filterTest');
+end
+
 obj.CalibrationData.filter         = filt;
 obj.CalibrationData.filterGrpDelay = gd;
 obj.CalibrationData.filterSource   = string(lutName);
@@ -262,13 +287,25 @@ obj.CalibrationData.filterDesign   = struct( ...
     'maxCorrectionDb',  options.MaxCorrectionDb, ...
     'frequencyRange',   band, ...
     'correctionDb',     correctionDb, ...
+    'realizedCorrectionDb', realizedCorrectionDb, ...
+    'fitErrorDb',       fitErrorDb, ...
     'sampleRate',       fs, ...
     'designedOn',       datetime('now'));
 
 stimgen.util.vprintf(1, ...
     ['Filter designed from %s LUT: %d taps (%s), %g-%g Hz at Fs = %.4f Hz, ' ...
-     'correction span %.1f dB, group delay %d samples'], ...
-    lutName, nCoef, options.DesignMethod, band(1), band(2), fs, correctionDb, gd);
+     'correction span %.1f dB specified, %.1f dB realized (worst departure ' ...
+     '%.1f dB), group delay %d samples'], ...
+    lutName, nCoef, options.DesignMethod, band(1), band(2), fs, correctionDb, ...
+    realizedCorrectionDb, fitErrorDb, gd);
+if fitErrorDb > 3
+    stimgen.util.vprintf(0, 1, ...
+        ['The %d-tap equalizer departs from its specification by up to %.1f dB ' ...
+         '(%.1f dB of a %.1f dB correction realized): it is too short for the ' ...
+         'shape asked of it. Raise NumCoefficients, or smooth the target ' ...
+         '(SmoothingOctaves), and test the filter.'], ...
+        nCoef, fitErrorDb, realizedCorrectionDb, correctionDb);
+end
 
 if options.ShowResponse
     show_response_(filt, lutName, nCoef, options.FrequencyScale, fs, band);

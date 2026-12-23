@@ -738,7 +738,7 @@ classdef Engine < handle
         g = harmonic_geometry_(obj, sweep, maxOrder) % Where the harmonic products wrap, and where the linear response ends.
         y = zero_phase_bandpass_(obj, x, filt) % filtfilt padded to the filter's own settling time.
         r = estimate_reflections_(obj, h, fs, loc, maxCount) % Discrete arrivals after the direct sound.
-        d = decay_times_(obj, h, fs, noisePower) % Schroeder EDC, EDT/T20/T30.
+        d = decay_times_(obj, h, fs, noisePower, inrDb) % Schroeder EDC, EDT/T20/T30.
         out = smooth_to_log_grid_(obj, fax, vals, grid, fracOct, mode) % Fractional-octave average onto a log grid.
         stats = repeatability_stats_(obj, values) % Summarize repeatability statistics.
         m = estimate_headroom_(obj, excitation, response) % Estimate clipping and headroom margins.

@@ -416,6 +416,14 @@ try
         run.passed       = maxErr <= options.ToleranceDb;
         report_(options.IterationFcn, run);
 
+        % Before the loop decides anything: a cancel() that arrived while
+        % this measurement was playing has to end the run here. Checked only
+        % after the two breaks below, as it once was, a cancel during the
+        % LAST measurement -- the one that converges, or the MaxIterations-th
+        % -- was never seen and the filter was stored, where cancel is
+        % documented to store nothing.
+        obj.throw_if_cancelled_();      % pumps the event queue
+
         if maxErr <= options.ToleranceDb
             stopReason = "converged";
             break
@@ -424,7 +432,6 @@ try
             stopReason = "maxIterations";
             break
         end
-        obj.throw_if_cancelled_();      % pumps the event queue
         if obj.FinishRequested_
             % The operator has what they want: keep the best so far.
             stopReason = "stoppedEarly";
