@@ -44,7 +44,7 @@ through `obj.Patch` when the window closes.
 | **Add Node** | Add the palette selection at the first free slot. |
 | **Auto Layout** | Arrange nodes left to right by graph depth. |
 | **Preset ▾** | Replace the graph with a named preset, leaving level and timing alone. |
-| **Revert** | Restore the graph and every parameter value as of when the window opened. |
+| **Revert** | Restore the graph, every parameter value, and the stimulus's level, timing, gating and calibration settings as of when the window opened. |
 
 Edits apply to the patch immediately — the preview would be useless otherwise — so
 **Revert** is the undo story: one restore point, taken at open.
@@ -85,7 +85,7 @@ method name, so the panel has no way to tell one `FileSource` node from another.
 | --- | --- |
 | **Save** | Write the patch to its current `.spatch` file, or prompt for one if it doesn't have one yet. |
 | **Save As...** | Always prompt for a `.spatch` file. |
-| **Load...** | Replace the graph and every property with the contents of a `.spatch` file. |
+| **Load...** | Replace the graph and every property with the contents of a `.spatch` file, except the sample rate and (when the patch being edited has one) the calibration. Those belong to where the patch is played: a bank item keeps its bank's rate and its rig's calibration, and the status line says what was kept. A patch with no calibration takes the file's. |
 | **Recents** | Submenu of the `.spatch` files most recently saved or loaded here, newest first (up to 9). Shared across editor windows and MATLAB sessions; kept by `stimgen.util.recent_paths`, the same helper behind StimPlayer's and CalibrationGui's Recent menus. |
 
 A `.spatch` file is a MATLAB `-mat` file holding `stimgen.Patch.toStruct()`, the same

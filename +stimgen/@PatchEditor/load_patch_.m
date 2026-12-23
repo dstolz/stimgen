@@ -10,6 +10,20 @@ function load_patch_(obj, ffn)
 % made in place are visible to it once the editor closes (see
 % close_request_). Graph is assigned first so the dynamic parameter
 % properties it creates exist before their values are copied over.
+%
+% Two things the file holds are NOT taken from it, because they describe
+% where a patch is played rather than what it is:
+%   - Fs. The patch being edited keeps its sample rate. It may be a bank
+%     item, and the rate of a bank is the rate its hardware runs at; a file
+%     saved at another rate used to move the item to that rate, where it
+%     played at the wrong pitch and length with nothing to say so. A patch's
+%     parameters are in Hz and seconds, so it is regenerated at the rate it
+%     is edited at.
+%   - Calibration, when the patch being edited already has one. A file saved
+%     with no calibration used to strip the rig's from a bank item, which
+%     then played uncalibrated under a calibrated label; one saved with
+%     another rig's replaced it. The file's calibration is adopted only by a
+%     patch that has none.
 
 if nargin < 2 || isempty(ffn)
     [fn, pn] = uigetfile('*.spatch', 'Load Patch', obj.default_dir_());
@@ -31,17 +45,30 @@ try
     p.Graph      = loaded.Graph;
     p.OutputNode = loaded.OutputNode;
 
-    p.DisplayName      = loaded.DisplayName;
-    p.Fs               = loaded.Fs;
+    kept = strings(1, 0);
+
+    p.DisplayName = loaded.DisplayName;
+
+    % Every base-class property a serialized stimulus carries, from the one
+    % list toStruct and fromStruct share -- OutputFilter was missing from the
+    % hand-written list this replaces -- except the sample rate.
+    for name = stimgen.StimType.CoreProperties
+        if name == "Fs", continue, end
+        p.(char(name)) = loaded.(char(name));
+    end
+    if double(loaded.Fs) ~= double(p.Fs)
+        kept(end+1) = sprintf('sample rate kept at %.10g Hz (file: %.10g Hz)', ...
+            double(p.Fs), double(loaded.Fs));
+    end
+
+    if has_calibration_(p)
+        if has_calibration_(loaded)
+            kept(end+1) = "this patch's calibration kept (the file's was not loaded)";
+        end
+    else
+        p.Calibration = loaded.Calibration;
+    end
     p.ApplyCalibration = loaded.ApplyCalibration;
-    p.ApplyWindow      = loaded.ApplyWindow;
-    p.WindowFcn        = loaded.WindowFcn;
-    p.VariantSelectionMode    = loaded.VariantSelectionMode;
-    p.VariantCombinationMode  = loaded.VariantCombinationMode;
-    p.VariantSelectorClass    = loaded.VariantSelectorClass;
-    p.VariantSelectorConfig   = loaded.VariantSelectorConfig;
-    p.VariantReselectOnUpdate = loaded.VariantReselectOnUpdate;
-    p.Calibration      = loaded.Calibration;
 
     for prop = loaded.UserProperties
         name = char(prop);
@@ -57,10 +84,23 @@ try
 
     obj.selKind = ""; obj.selIdx = 0;
     stimgen.util.vprintf(1, 'PatchEditor: patch loaded from "%s"', ffn);
-    obj.set_status_("Loaded patch: " + string(ffn), "info");
+    statusText = "Loaded patch: " + string(ffn);
+    if ~isempty(kept)
+        statusText = statusText + "  (" + strjoin(kept, "; ") + ")";
+        stimgen.util.vprintf(1, 'PatchEditor: %s', char(strjoin(kept, "; ")));
+    end
+    obj.set_status_(statusText, "info");
 catch ME
     obj.set_status_(ME.message, "error");
 end
 
 obj.refresh_all_();
+end
+
+
+function tf = has_calibration_(p)
+% True when the patch holds calibration data, by the test apply_calibration
+% makes before it uses one.
+C  = p.Calibration;
+tf = isa(C, 'stimgen.StimCalibration') && ~isempty(C.CalibrationData);
 end
