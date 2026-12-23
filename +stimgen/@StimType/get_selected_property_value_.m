@@ -20,7 +20,9 @@ if obj.is_non_vectorizable_property_(propName) && numel(raw) > 1
         'Property "%s" is not vectorizable and must be scalar.', char(propName));
 end
 
-if numel(raw) <= 1
+if numel(raw) <= 1 || ischar(raw)
+    % A char row is one text value (a dropdown or text parameter assigned
+    % from a script as 'sine' rather than "sine"), not a vector of variants.
     value = raw;
     return
 end

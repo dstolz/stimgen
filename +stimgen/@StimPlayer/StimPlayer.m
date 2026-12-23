@@ -382,7 +382,23 @@ classdef StimPlayer < handle
         % -----------------------------------------------------------------
         function delete(obj)
             % Destructor: stop and clean up timer, listeners and child windows.
-            obj.disconnect_interfaces_;
+            % The timer first, and the host guarded: a host whose release()
+            % throws used to end the destructor there, with the timer still
+            % running into a deleted object and the log autosave (the
+            % timer's stop function) never reached.
+            if ~isempty(obj.Timer) && isvalid(obj.Timer)
+                try
+                    stop(obj.Timer);
+                catch ME
+                    stimgen.util.vprintf(0, 1, ME);
+                end
+            end
+            try
+                obj.disconnect_interfaces_;
+            catch ME
+                stimgen.util.vprintf(0, 1, 'StimPlayer: the host did not release cleanly.');
+                stimgen.util.vprintf(0, 1, ME);
+            end
             if ~isempty(obj.Inspector) && isvalid(obj.Inspector)
                 delete(obj.Inspector);
             end

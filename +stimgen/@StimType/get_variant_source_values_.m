@@ -32,6 +32,9 @@ for k = 1:numel(obj.UserProperties)
         end
         continue
     end
+    if ischar(raw)
+        continue    % a char row is one text value, not one variant per letter
+    end
     if numel(raw) > 1
         propNames(end+1) = pname; %#ok<AGROW>
         if isrow(raw)

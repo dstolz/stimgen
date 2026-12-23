@@ -112,6 +112,7 @@ classdef StreamEngine < handle
         opts_       (1,1) struct
         clock_
         Fs_         (1,1) double = NaN
+        countSource_ (1,1) string = "hardware"   % what the output last said its sample counts are
         outInfo_    (1,1) struct = struct()
         rampOffSamples_ (1,1) double = 0
         rampOffSeconds_ (1,1) double = 0
@@ -269,6 +270,14 @@ classdef StreamEngine < handle
             obj.require_state_("Idle", "open");
             o = obj.opts_;
             Fs = obj.Fs_;
+            % The rate was read when the engine was constructed; the
+            % generator reads the stimulus's again now. If it has changed
+            % since, the output would be opened at one and fed at the other.
+            if abs(double(obj.stim_.Fs) - Fs) > 1e-9 * Fs
+                error('stimgen:stream:RateMismatch', ...
+                    ['The stimulus is now at %g Hz but this engine was made for it at %g Hz. ' ...
+                     'Make a new StreamEngine.'], double(obj.stim_.Fs), Fs);
+            end
             seed = o.Seed;
             if isempty(seed), seed = private_seed_(); else, seed = uint32(seed); end
             args = {'Limits', o.Limits, 'BlockLength', o.BlockLength, ...
@@ -426,6 +435,7 @@ classdef StreamEngine < handle
                 obj.fault_("HardwareLost: status failed: " + string(ME.message), true);
                 return
             end
+            obj.note_count_source_(s);
             if ~s.Connected || s.State == "Faulted"
                 obj.fault_("HardwareLost: the output reports it is not connected", true);
                 return
@@ -508,7 +518,7 @@ classdef StreamEngine < handle
                 'PlannedSamples', obj.PlannedSamples, 'PlannedDroppedFraction', obj.droppedFraction_, ...
                 'MaxSamples', obj.MaxSamples, 'RingLength', obj.RingLength, ...
                 'ActiveSamples', obj.active_samples_(), 'Underruns', obj.nGaps_, ...
-                'CountSource', "hardware", 'Options', options, ...
+                'CountSource', obj.countSource_, 'Options', options, ...
                 'OutputInfo', obj.outInfo_, 'DroppedRows', obj.dropped_);
         end
 
@@ -576,8 +586,18 @@ classdef StreamEngine < handle
         function s = read_status_(obj)
             % A status that must show a live link.
             s = obj.output_.status();
+            obj.note_count_source_(s);
             if ~s.Connected || s.State == "Faulted"
                 error('stimgen:stream:HardwareLost', 'The output reports it is not connected.');
+            end
+        end
+
+        function note_count_source_(obj, s)
+            % An output may report that its counts are "estimated" rather
+            % than read from the hardware; the record says which, instead of
+            % always saying "hardware". "estimated" once is "estimated".
+            if isstruct(s) && isfield(s, 'CountSource') && string(s.CountSource) == "estimated"
+                obj.countSource_ = "estimated";
             end
         end
 
