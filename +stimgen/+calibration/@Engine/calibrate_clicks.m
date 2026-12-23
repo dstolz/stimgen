@@ -1,4 +1,4 @@
-function calibrate_clicks(obj, durs, repeatCount)
+function calibrate_clicks(obj, durs, repeatCount, options)
 % calibrate_clicks(obj)
 % calibrate_clicks(obj, durs)
 % calibrate_clicks(obj, durs, repeatCount)
