@@ -749,7 +749,8 @@ try
         savedIdx = info.ActiveIndex;
 
         fsVal  = stimObj.Fs;
-        entry  = repmat(struct('Fs', fsVal, 'signal', [], 'parameters', struct()), nCombo, 1);
+        entry  = repmat(struct('Fs', fsVal, 'signal', [], 'combination', [], ...
+            'parameters', struct()), nCombo, 1);
 
         obj.set_computing_(true);
         computingCleanup = onCleanup(@() obj.set_computing_(false));
@@ -769,6 +770,15 @@ try
                 if isprop(stimObj, pname)
                     entry(c).parameters.(fld) = stimObj.(pname);
                 end
+            end
+            % A varying property is a vector on the object, the same vector
+            % for every combination, so the loop above cannot say which
+            % signal is which. This combination's own values go over it.
+            entry(c).combination = c;
+            active = stimObj.active_variant_values();
+            names  = fieldnames(active);
+            for p = 1:numel(names)
+                entry(c).parameters.(matlab.lang.makeValidName(names{p})) = active.(names{p});
             end
         end
         clear computingCleanup;

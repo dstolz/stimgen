@@ -30,6 +30,16 @@ end
 obj.TrigBufferID = mod(obj.trialCount_, 2);
 bid = obj.TrigBufferID;
 
+% One rate for the bank: a waveform generated at another rate would be
+% clocked out at the hardware's, at the wrong pitch and duration, and logged
+% as what it was meant to be.
+itemFs = double(sp.CurrentStimObj.Fs);
+if abs(itemFs - obj.Fs) > 1e-6 * obj.Fs
+    error('stimgen:StimPlayer:RunRateMismatch', ...
+        'Bank item "%s" is generated at %.10g Hz but the session runs at %.10g Hz.', ...
+        char(sp.Name), itemFs, obj.Fs);
+end
+
 signal = sp.Signal;
 if isempty(signal)
     error('stimgen:StimPlayer:RunSignalEmpty', ...

@@ -80,8 +80,12 @@ try
     obj.refresh_combo_controls_;
 
     % Any bank-level calibration belonged to the previous bank; the loaded
-    % items carry their own embedded calibrations (or none).
-    obj.Calibration     = [];
+    % items carry their own embedded calibrations (or none). When every
+    % calibrated item carries the same one, it becomes the player's: an
+    % item added afterwards then gets it too (add_stim), instead of joining
+    % a calibrated bank uncalibrated under a label that read "embedded".
+    % Items that disagree leave the player with none, and the label counts.
+    obj.Calibration     = shared_calibration_(sps);
     obj.CalibrationFile = "";
     obj.update_calibration_status_;
 
@@ -121,5 +125,39 @@ if isfield(h, 'ISIField') && isvalid(h.ISIField)
 end
 if isfield(h, 'OrderDD') && isvalid(h.OrderDD)
     h.OrderDD.Value = obj.SelectionType;
+end
+end
+
+
+function cal = shared_calibration_(sps)
+% cal = shared_calibration_(sps)
+% The one calibration every calibrated item of a loaded bank carries, or []
+% when there is none or they differ. Each item is restored with its own
+% StimCalibration object, so sameness is judged on content (the serialized
+% calibration), not on handle identity.
+cal = [];
+ref = [];
+try
+    for i = 1:numel(sps)
+        objs = sps(i).StimObj;
+        for k = 1:numel(objs)
+            C = objs(k).Calibration;
+            if ~isa(C, 'stimgen.StimCalibration') || isempty(C.CalibrationData)
+                continue
+            end
+            S = C.toStruct();
+            if isempty(cal)
+                cal = C;
+                ref = S;
+            elseif ~isequaln(S, ref)
+                cal = [];
+                return
+            end
+        end
+    end
+catch ME
+    stimgen.util.vprintf(1, 1, ...
+        'StimPlayer: could not compare the bank''s embedded calibrations: %s', ME.message);
+    cal = [];
 end
 end

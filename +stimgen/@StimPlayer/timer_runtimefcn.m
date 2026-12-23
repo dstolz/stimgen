@@ -53,8 +53,22 @@ try
     obj.StimLateness(end+1, 1)  = obj.StimOrderTime(end) - scheduled;
     obj.StimRecord{end+1, 1}    = [];   % filled below, after the trigger
 
-    % Trigger hardware (no-op if hardware unavailable)
-    obj.trigger_stim_playback;
+    % Trigger hardware (no-op if hardware unavailable). The row above is
+    % written first so its time is the trigger's; if the trigger write
+    % throws, nothing was presented, and the row is taken back out before
+    % the session stops -- the log holds only presentations that were
+    % triggered.
+    try
+        obj.trigger_stim_playback;
+    catch triggerError
+        obj.StimOrder(end)     = [];
+        obj.StimOrderTime(end) = [];
+        obj.StimPolarity(end)  = [];
+        obj.StimVariant(end)   = [];
+        obj.StimLateness(end)  = [];
+        obj.StimRecord(end)    = [];
+        rethrow(triggerError);
+    end
 
     % What was just triggered, described while the stimulus object still
     % holds the waveform that was in the buffer -- advance_variant_ below

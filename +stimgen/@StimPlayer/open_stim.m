@@ -3,6 +3,12 @@ function open_stim(obj, stimObj, options)
 % open_stim(obj, stimObj, Name=name)
 % Add an existing StimType object to the StimPlayer bank and select it.
 %
+% The player runs one sample rate for the whole bank, so an object built at
+% another rate is set to the player's (and regenerated) as it is opened, the
+% same as an item added from the type list or loaded from a bank. Left at its
+% own rate it would be written to the hardware buffer as it stood and played
+% at the wrong pitch and duration. The change is logged.
+%
 % Parameters:
 %   stimObj - stimgen.StimType object to append to the bank.
 %   Name=   - Optional display name for the new bank item.
@@ -33,6 +39,20 @@ else
 end
 sp.Name = name;
 sp.SelectionType = "Serial";
+
+builtAt = unique(arrayfun(@(s) double(s.Fs), stimObj));
+if any(builtAt ~= obj.Fs)
+    % The assignment regenerates under a property listener, where a failure
+    % is a warning with a stack dump; the panel's own regeneration (below,
+    % through the selection) reports it readably instead.
+    warnState   = warning('off', 'MATLAB:callback:PropertyEventError');
+    warnCleanup = onCleanup(@() warning(warnState));
+    sp.Fs = obj.Fs;
+    clear warnCleanup
+    stimgen.util.vprintf(0, 1, ...
+        'StimPlayer: "%s" was built at %s Hz and has been set to the player''s %.10g Hz.', ...
+        char(name), strjoin(compose('%.10g', builtAt), ', '), obj.Fs);
+end
 
 obj.StimPlayObjs(end + 1, 1) = sp;
 obj.mark_bank_dirty_;

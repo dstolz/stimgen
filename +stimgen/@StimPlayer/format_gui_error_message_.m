@@ -38,6 +38,9 @@ switch string(ME.identifier)
     case "stimgen:StimPlayer:RunVoltageOutOfRange"
         messageText = string(ME.message) + newline + newline + ...
             "The session was stopped rather than play a clipped waveform and log it at the requested level. Lower that item's Sound Level (every combination of a level series has to fit), then Run again. The presentation log holds the trials made before this one.";
+    case "stimgen:StimPlayer:RunRateMismatch"
+        messageText = string(ME.message) + newline + newline + ...
+            "The session was stopped rather than play that item at the wrong pitch and duration. Re-enter the sample rate (Fs) to apply it to every bank item, then Run again.";
     case "stimgen:StimPlayer:RunSignalEmpty"
         messageText = string(ME.message) + newline + newline + ...
             "The session was stopped rather than trigger an empty buffer. Select the item: the status line says why it cannot be generated. Correct it, then Run again.";

@@ -38,6 +38,13 @@ if loaded || nActive > 0
     if strlength(displayName) > 22
         displayName = extractBefore(displayName, 21) + "...";
     end
+    % Not every item applies it: say how many on the label itself, not only
+    % in the tooltip. "Cal: embedded" over a bank with an uncalibrated item
+    % in it read as a calibrated bank.
+    partial = nItems > 0 && nActive < nItems;
+    if partial
+        displayName = displayName + sprintf(' %d/%d', nActive, nItems);
+    end
 
     tipText = "Calibration: " + srcName;
     if strlength(obj.CalibrationFile) > 0
@@ -61,6 +68,9 @@ if loaded || nActive > 0
     if obj.PlaybackOutput == "Hardware"
         h.CalibrationStatusLabel.Text      = char("Cal: " + displayName + " > HW");
         h.CalibrationStatusLabel.FontColor = COLOR_ACTIVE;
+        if partial
+            h.CalibrationStatusLabel.FontColor = COLOR_BYPASSED;
+        end
         tipText = tipText + newline + ...
             "Preview output is the calibrated hardware: calibrated levels are reproduced.";
     else
