@@ -143,8 +143,8 @@ Practical implications:
 
 ## Related files
 
-- [+stimgen/@StimType/StimType.m](../../+stimgen/@StimType/StimType.m)
-- [+stimgen/StimPlay.m](../../+stimgen/StimPlay.m)
-- [+stimgen/@StimPlayer/StimPlayer.m](../../+stimgen/@StimPlayer/StimPlayer.m)
-- [+stimgen/@StimCalibration/StimCalibration.m](../../+stimgen/@StimCalibration/StimCalibration.m)
-- [+stimgen/+calibration/](../../+stimgen/+calibration/)
+- [+stimgen/@StimType/StimType.m](../+stimgen/@StimType/StimType.m)
+- [+stimgen/StimPlay.m](../+stimgen/StimPlay.m)
+- [+stimgen/@StimPlayer/StimPlayer.m](../+stimgen/@StimPlayer/StimPlayer.m)
+- [+stimgen/@StimCalibration/StimCalibration.m](../+stimgen/@StimCalibration/StimCalibration.m)
+- [+stimgen/+calibration/](../+stimgen/+calibration/)

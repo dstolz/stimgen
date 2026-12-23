@@ -31,6 +31,6 @@ the player GUI.
 
 ## Related files
 
-- [+stimgen/@StimPlayer/StimPlayer.m](../../+stimgen/@StimPlayer/StimPlayer.m)
+- [+stimgen/@StimPlayer/StimPlayer.m](../+stimgen/@StimPlayer/StimPlayer.m)
 - [stimgen_StimPlayer.md](stimgen_StimPlayer.md)
 - [stimgen_overview.md](stimgen_overview.md)

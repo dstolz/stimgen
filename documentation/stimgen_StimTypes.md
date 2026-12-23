@@ -266,6 +266,10 @@ and the broken `AddOnOffperiods` option (it doubled the envelope's length, so it
 errored against the carrier or returned a waveform twice `Duration` long) have been
 removed.
 
+
+The envelope is evaluated at each sample's phase in the modulation cycle, so it repeats at
+`AMRate` exactly and runs to the end of `Duration`.
+
 ## FMtone
 
 Sine carrier with sinusoidal frequency modulation (true instantaneous-frequency
@@ -611,7 +615,7 @@ every generation record (`rec.Rules`).
   `GeneratorVersion` 1 divided the knot sequences by √2 alone under `"Uniform"`, as if
   their standard deviation after interpolation were still 1. In simulation that gives
   0.073–0.075 and 1.53 ms: parameters weighted toward mid-range. See
-  [Replicating the paper's examples](#replicating-the-papers-examples). A version 1
+  *Replicating the paper's examples* (below). A version 1
   record holds its knots, phases and `ErfDivisor` (then the trajectories' divisor as
   well), but `envelope_from_record` and `trajectory_from_record` refuse it
   (`stimgen:DMR:GeneratorVersion`).

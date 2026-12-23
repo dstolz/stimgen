@@ -32,7 +32,7 @@ try
         cal = load(ffn, '-mat');
         fields = fieldnames(cal);
         if isempty(fields)
-            error('StimPlayer:InvalidCalibrationFile', ...
+            error('stimgen:StimPlayer:InvalidCalibrationFile', ...
                 'The selected calibration file did not contain any variables.');
         end
 
@@ -42,7 +42,7 @@ try
         elseif isstruct(raw)
             calObj = stimgen.StimCalibration.loadobj(raw);
         else
-            error('StimPlayer:InvalidCalibrationFile', ...
+            error('stimgen:StimPlayer:InvalidCalibrationFile', ...
                 'The selected calibration file did not contain a usable calibration object.');
         end
     end

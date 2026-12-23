@@ -539,7 +539,13 @@ sweeps do), or a default above Nyquist at a low rate fails under the listener on
 **A broadband level is taken about the mean.** `level_as_calibrated`'s rms, a capture's
 `noise.rms_v` and `capture_snr_db` remove the mean, as `sound_levels` and `measure_background`
 do; the offset itself is `capture.dc_offset_v`. A peak is taken as recorded, because the click
-table is. `capture_snr_db(capture, mode)` compares peaks for a `"peak"` level.
+table is. `capture_snr_db(capture, mode)` compares peaks for a `"peak"` level. For an rms level
+`level_request` also carries the energy a `cos2` gate removes as `expected_offset_db`.
+
+**A click is a whole number of samples.** The click table is keyed on `round(fs*dur)/fs`, and
+`apply_calibration` looks a `ClickDuration` up the same way. **A char value is one value:**
+`get_variant_source_values_` and `get_selected_property_value_` never treat a char row as a
+vector of variants.
 
 **A level measured at the peak is labelled dB peSPL.** The click table (and anything
 `level_request` measures in `"peak"` mode — a click, a `SoundFile` with `LevelReference = "peak"`)

@@ -489,6 +489,19 @@ tables already there; it logs, per table, how far that table now sits from the n
 the table has to be swept again. A table with a single point gives its voltage at that point
 and raises `stimgen:calibration:Engine:singlePointTable` anywhere else.
 
+
+Further details of what the tables hold:
+
+- The click table is keyed on the duration actually played, a whole number of samples, and a
+  click stimulus looks its voltage up the same way (30 µs at 48 kHz is one 20.8 µs sample).
+- Each table also records the `sample_rate` it was measured at.
+- A harmonic at or above half the sample rate is `NaN` in `h2_db`/`h3_db`, and `thd_db` is over
+  the harmonics that are in the record.
+- `bulk_delay_s` of the swept sine is the arrival time of the direct sound.
+- The reflection list holds the strongest reflections found, in time order.
+- Refining a table removes an equalization filter designed from it beforehand.
+- `Engine.save` writes beside the target and moves the file over it.
+
 ### Step 6 — Test The Tone Table
 
 ```matlab

@@ -17,12 +17,12 @@ switch string(ME.identifier)
     case "stimgen:util:noShapedFilter"
         messageText = "This stimulus is set to play through the shaped filter (Output Filter), but the loaded calibration has none." + newline + newline + ...
             "Fit one in the Filter Shaper (calibration window, Tools menu), save and reload the calibration, or set Output Filter back to Equalizer.";
-    case "StimPlayer:InvalidISI"
+    case "stimgen:StimPlayer:InvalidISI"
         messageText = "Enter either one positive ISI value in milliseconds, such as 1000, or a two-value range such as [500 1500].";
     case "stimgen:StimPlayer:SampleRateNotSupported"
         messageText = string(ME.message) + newline + newline + ...
             "The sample rate is unchanged. A rate change moves the highest frequency that can be represented, so bring the parameters of those stimuli inside the new range first, then set the rate again.";
-    case "StimPlayer:InvalidCalibrationFile"
+    case "stimgen:StimPlayer:InvalidCalibrationFile"
         messageText = "The selected calibration file did not contain a usable calibration object.";
     case "stimgen:StimPlayer:NoHardwareHost"
         messageText = "StimPlayer has no hardware to play through, so only speaker preview is available. " + ...
@@ -201,8 +201,9 @@ switch string(ME.identifier)
         ];
     case "stimgen:Patch:UnknownNode"
         messageText = "That connection or output refers to a component that is no longer in the patch. Open Edit Graph... to reconnect it.";
-    case "stimgen:Patch:NoOutputNode"
-        messageText = "No component is selected as the output. Open Edit Graph... and drag a node's output port to the OUT terminal.";
+    case "stimgen:StimPlayer:EmptySignal"
+        messageText = string(ME.message) + newline + newline + ...
+            "That combination could not be generated, so there was nothing to play. Select the item: the status line says why.";
     case "stimgen:Patch:BadNodeOutput"
         messageText = [ ...
             "A component produced an unusable waveform." + newline + ...
