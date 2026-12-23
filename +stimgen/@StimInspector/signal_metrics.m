@@ -106,7 +106,9 @@ end
 % Hann window, scaled so a full-scale sinusoid peaks at 0 dB.
 w    = hann(n).';
 nfft = 2^nextpow2(max(n, 1024));
-Y    = fft(y .* w, nfft);
+% About the mean: a DC offset larger than the tone, leaking through the
+% window's skirt, was otherwise reported as the fundamental.
+Y    = fft((y - mean(y)) .* w, nfft);
 half = floor(nfft/2) + 1;
 
 mag       = abs(Y(1:half)) * (2 / sum(w));

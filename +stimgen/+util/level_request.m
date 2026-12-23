@@ -114,6 +114,27 @@ if ismethod(stimObj, 'level_offset_db')
     if isnan(expectedOffset)
         expectedOffset = 0;
     end
+elseif mode == "rms"
+    % The level is set on the ungated waveform (normalize, calibrate, gate),
+    % and an rms is measured over the whole gated span, so the energy the
+    % onset and offset ramps take out reads as a level error: -1.63 dB for
+    % 20 ms with 5 ms ramps. It is expected, so it is carried here. Only the
+    % standard cos2 gate is accounted for; read from the active combination,
+    % so nothing is selected by asking.
+    try
+        if logical(stimObj.ApplyWindow) && string(stimObj.WindowFcn) == "cos2"
+            fsGate = double(stimObj.Fs);
+            nAll   = round(scalar_(active_value_(stimObj, "Duration", variant)) * fsGate);
+            nGate  = round(scalar_(active_value_(stimObj, "WindowDuration", variant)) * fsGate);
+            nGate  = nGate + rem(nGate, 2);
+            if isfinite(nAll) && isfinite(nGate) && nGate >= 2 && nAll >= nGate
+                g = hann(nGate);
+                expectedOffset = 10 * log10((nAll - nGate + sum(g .^ 2)) / nAll);
+            end
+        end
+    catch
+        expectedOffset = 0;
+    end
 end
 
 req = struct( ...

@@ -54,7 +54,7 @@ classdef ClickTrain < stimgen.StimType
         
         
         function ci = get.ClickInterval(obj)
-            ci = 1/obj.Rate;
+            ci = 1 ./ obj.Rate;   % Rate may be a vector of variants
         end
 
         function r = get.RealizedRate(obj)
