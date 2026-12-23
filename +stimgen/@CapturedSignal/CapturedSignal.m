@@ -325,13 +325,20 @@ classdef (Hidden) CapturedSignal < stimgen.StimType
                 'dc_removed_v',   capture.dc_removed_v, ...
                 'ac_coupled_hz',  capture.ac_coupled_hz, ...
                 'measuredOn',     capture.measuredOn);
+            if isfield(capture, 'dc_offset_v')
+                prov.dc_offset_v = capture.dc_offset_v;
+            end
             extra = fieldnames(options.Provenance);
             for k = 1:numel(extra)
                 prov.(extra{k}) = options.Provenance.(extra{k});
             end
 
+            reqMode = "rms";
+            if isfield(req, 'mode')
+                reqMode = string(req.mode);
+            end
             warnings = [stimgen.CapturedSignal.request_warnings(req), ...
-                        stimgen.CapturedSignal.capture_warnings(capture)];
+                        stimgen.CapturedSignal.capture_warnings(capture, reqMode)];
             if ~(isfinite(options.MicSensitivity) && options.MicSensitivity > 0)
                 warnings(end+1) = "No microphone sensitivity came with this " + ...
                     "record (no calibration was loaded), so it is shown in " + ...
@@ -350,12 +357,18 @@ classdef (Hidden) CapturedSignal < stimgen.StimType
         end
 
 
-        function w = capture_warnings(capture)
+        function w = capture_warnings(capture, mode)
             % w = stimgen.CapturedSignal.capture_warnings(capture)
+            % w = stimgen.CapturedSignal.capture_warnings(capture, mode)
             % What qualifies an Engine.play_and_capture record: a delay
             % search that hit its bound, clipping on either side of the
-            % speaker, a response too close to its noise floor, and the
-            % pessimism averaging puts into an SNR.
+            % speaker, a response too close to its noise floor, a DC offset
+            % on the input, and the pessimism averaging puts into an SNR.
+            %
+            % mode is how the record's level is measured ("peak", "rms" or
+            % "specfreq", from stimgen.util.level_request); it decides what
+            % "close to the noise floor" is measured as -- see
+            % capture_snr_db. Default "rms".
             %
             % Shared with stimgen.SpotCheck, whose results carry the same
             % sentences, so a capture and a spot check of one acquisition
@@ -366,9 +379,12 @@ classdef (Hidden) CapturedSignal < stimgen.StimType
             %
             % Returns:
             %   w - (1,:) string, empty when there is nothing to say
+            if nargin < 2 || strlength(string(mode)) == 0
+                mode = "rms";
+            end
             w = string.empty(1, 0);
 
-            snrDb = stimgen.CapturedSignal.capture_snr_db(capture);
+            snrDb = stimgen.CapturedSignal.capture_snr_db(capture, mode);
 
             if capture.delay_at_bound
                 w(end+1) = sprintf( ...
@@ -394,8 +410,24 @@ classdef (Hidden) CapturedSignal < stimgen.StimType
 
             if isfinite(snrDb) && snrDb < 10
                 w(end+1) = sprintf( ...
-                    "Only %.1f dB above the noise floor in this record. The level and " + ...
-                    "every distortion figure below are dominated by noise.", snrDb);
+                    "Only %.1f dB above the noise floor in this record (%s). The level and " + ...
+                    "every distortion figure below are dominated by noise.", snrDb, ...
+                    stimgen.CapturedSignal.snr_basis(mode));
+            end
+
+            % An offset on the input. Rms figures are taken about the mean
+            % and do not see it; a peak does, and so does the click table
+            % unless the engine AC-couples its records.
+            if isfield(capture, 'dc_offset_v') && isfinite(capture.dc_offset_v)
+                pk = max(abs(capture.response(isfinite(capture.response))));
+                if ~isempty(pk) && pk > 0 && abs(capture.dc_offset_v) > 0.05 * pk
+                    w(end+1) = sprintf( ...
+                        "The input carries a DC offset of %.4g V, %.0f%% of this record's " + ...
+                        "peak. The rms level, the noise floor and the SNR are taken about " + ...
+                        "the mean and exclude it; a level measured at the peak includes " + ...
+                        "it. Turn on AC Couple Response to remove it at acquisition.", ...
+                        capture.dc_offset_v, 100 * abs(capture.dc_offset_v) / pk);
+                end
             end
 
             if capture.repeats > 1
@@ -435,22 +467,67 @@ classdef (Hidden) CapturedSignal < stimgen.StimType
         end
 
 
-        function snrDb = capture_snr_db(capture)
+        function snrDb = capture_snr_db(capture, mode)
             % snrDb = stimgen.CapturedSignal.capture_snr_db(capture)
-            % Broadband rms of the response over the rms of the silence
-            % before it, in dB; NaN when no silence was recorded. A ratio of
-            % two voltages on one input, so it needs no calibration.
-            noiseV = capture.noise.rms_v;
-            if ~(isfinite(noiseV) && noiseV > 0)
-                snrDb = nan;
-                return
+            % snrDb = stimgen.CapturedSignal.capture_snr_db(capture, mode)
+            % How far the response stands above the silence recorded before
+            % it, in dB; NaN when no silence was recorded. A ratio of two
+            % voltages on one input, so it needs no calibration.
+            %
+            % Measured the way the level is (mode, from
+            % stimgen.util.level_request; default "rms"):
+            %
+            %   "rms", "specfreq"  rms of the response over the rms of the
+            %                      silence, each about its own mean.
+            %   "peak"             peak of the response over the peak of the
+            %                      silence, each about the silence's mean.
+            %                      A click's level is its peak, and a click
+            %                      is a few samples in a record of
+            %                      thousands: its whole-record rms sits near
+            %                      the noise however far its peak stands
+            %                      clear, and the rms ratio called a click
+            %                      30 dB above the noise "dominated by
+            %                      noise".
+            if nargin < 2 || strlength(string(mode)) == 0
+                mode = "rms";
             end
+            snrDb = nan;
             y = capture.response(isfinite(capture.response));
             if isempty(y)
-                snrDb = nan;
                 return
             end
-            snrDb = 20 * log10(sqrt(mean(y .^ 2)) / noiseV);
+
+            if string(mode) == "peak"
+                nz = double(capture.noise.record(:)).';
+                nz = nz(isfinite(nz));
+                if numel(nz) >= 8
+                    dc = mean(nz);
+                    noisePk = max(abs(nz - dc));
+                    if noisePk > 0
+                        snrDb = 20 * log10(max(abs(y - dc)) / noisePk);
+                        return
+                    end
+                end
+                % No silence to take a peak from: fall through to the rms
+                % ratio, which is pessimistic for a click but not wrong.
+            end
+
+            noiseV = capture.noise.rms_v;
+            if ~(isfinite(noiseV) && noiseV > 0)
+                return
+            end
+            snrDb = 20 * log10(sqrt(mean((y - mean(y)) .^ 2)) / noiseV);
+        end
+
+
+        function s = snr_basis(mode)
+            % s = stimgen.CapturedSignal.snr_basis(mode)
+            % What capture_snr_db compares for a measurement mode, in words.
+            if nargin > 0 && string(mode) == "peak"
+                s = "peak over the noise's peak";
+            else
+                s = "rms over the noise's rms";
+            end
         end
 
     end % methods (Static)

@@ -83,15 +83,32 @@ end
 % generated only when missing or on the wrong combination: an object that
 % already holds the right signal is measured on that signal rather than on a
 % freshly drawn one, which for a noise stimulus would not be the same waveform.
+stepped = false;
 try
     if obj.StepVariant && obj.VariantMeasured_ && obj.variant_count_() > 1
         obj.pin_variant_(obj.VariantIndex + 1);
+        stepped = true;
     else
         obj.sync_variant_();
     end
 catch ME
     error('stimgen:SpotCheck:signalGenerationFailed', ...
         'The stimulus could not generate a waveform: %s', ME.message);
+end
+
+if stepped
+    % The result on screen described the combination just left. Dropped now,
+    % as set_variant drops it, rather than when the new capture arrives: a
+    % capture that fails or is cancelled never arrives, and the window then
+    % showed the new variant beside the previous variant's numbers.
+    obj.Capture   = [];
+    obj.Recording = [];
+    obj.Results   = struct();
+    obj.refresh_inspectors_();
+    if obj.is_open()
+        obj.update_compare_plots_();
+        obj.refresh_ui_();
+    end
 end
 
 y = double(stimObj.Signal);
@@ -179,9 +196,25 @@ function s = summary_line_(r)
 % s = summary_line_(r) - One-line verdict for the status bar and the log.
 lu = stimgen.SpotCheck.level_unit_(r);
 if isfinite(r.measured.level_error_db)
-    s = sprintf('%.1f %s measured, %+.1f dB from the %.1f %s requested (%s).', ...
-        r.measured.level_db_spl, lu, r.measured.level_error_db, ...
-        r.stimulus.requested_level_db, lu, r.stimulus.level_reference);
+    off = 0;
+    if isfield(r.stimulus, 'expected_offset_db') && isfinite(r.stimulus.expected_offset_db)
+        off = r.stimulus.expected_offset_db;
+    end
+    if abs(off) >= 0.05
+        % A modulation of a background is built to measure this far from the
+        % level it names; the error is against where it should land, and
+        % the line has to say so or "71.8 measured, +0.0 from the 70.0
+        % requested" reads as an arithmetic mistake.
+        s = sprintf(['%.1f %s measured, %+.1f dB from the %.1f %s expected ' ...
+            '(%.1f requested %+.1f dB by construction; %s).'], ...
+            r.measured.level_db_spl, lu, r.measured.level_error_db, ...
+            r.stimulus.requested_level_db + off, lu, ...
+            r.stimulus.requested_level_db, off, r.stimulus.level_reference);
+    else
+        s = sprintf('%.1f %s measured, %+.1f dB from the %.1f %s requested (%s).', ...
+            r.measured.level_db_spl, lu, r.measured.level_error_db, ...
+            r.stimulus.requested_level_db, lu, r.stimulus.level_reference);
+    end
 elseif isfinite(r.measured.level_db_spl)
     s = sprintf('%.1f %s measured (%s); no calibrated level to compare against.', ...
         r.measured.level_db_spl, lu, r.stimulus.level_reference);

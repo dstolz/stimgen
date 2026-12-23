@@ -51,7 +51,13 @@ function capture = play_and_capture(obj, signal, options)
 %     align_quality   how unambiguous the alignment was (see align_by_peak_);
 %                     around 2 for a sustained tone by nature, not by fault
 %     noise           struct: rms_v over the pre-excitation silence, the
-%                     record it came from, and how many samples that was
+%                     record it came from, and how many samples that was.
+%                     rms_v is taken about the silence's mean: a DC offset
+%                     on the input is not noise, and it is reported on its
+%                     own as dc_offset_v
+%     dc_offset_v     mean of the pre-excitation silence (V): the input's DC
+%                     offset as acquired, after any AC coupling. NaN with
+%                     no silence recorded
 %     headroom        aggregate clipping/headroom metrics (estimate_headroom_)
 %     dc_removed_v    DC that AC coupling took off, NaN when it did not act
 %     ac_coupled_hz   corner it high-passed at, NaN when it did not filter
@@ -196,8 +202,19 @@ response = mean(segments, 1, 'omitnan');
 % and would report a floor several dB below the one the signal actually sat on.
 if isempty(noisePool)
     noiseRms = nan;
+    dcOffset = nan;
 else
-    noiseRms = rms_(noisePool);
+    % About the mean: an offset on the input stage is not noise. Left in, it
+    % was the "noise floor" of any input with one -- and the SNR and the
+    % broadband level, which the inspector's meter levels take about the
+    % mean, disagreed with them by however large the offset was.
+    dcOffset = mean(noisePool(isfinite(noisePool)));
+    if ~isfinite(dcOffset)
+        dcOffset = nan;
+        noiseRms = rms_(noisePool);
+    else
+        noiseRms = rms_(noisePool - dcOffset);
+    end
 end
 
 delayS = median(lagS, 'omitnan');
@@ -232,6 +249,7 @@ capture = struct( ...
                              'n_samples', numel(noisePool)), ...
     'headroom',       obj.aggregate_headroom_(headroom), ...
     'dc_removed_v',   dcRemoved, ...
+    'dc_offset_v',    dcOffset, ...
     'ac_coupled_hz',  acHz, ...
     'measuredOn',     datetime('now'));
 

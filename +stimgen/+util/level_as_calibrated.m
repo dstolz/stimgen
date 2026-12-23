@@ -8,10 +8,19 @@ function m = level_as_calibrated(y, fs, req, micSens, spectral)
 % The half of the rule that reads the recording; stimgen.util.level_request is
 % the half that reads the stimulus, and its header says why the measurement
 % has to follow the stimulus's calibration type. Measurements are made in
-% volts exactly as Engine/measure_ makes them -- spectral rms, peak, or rms --
-% and a peak is converted to its rms equivalent (divided by sqrt 2) before it
-% becomes a level, which is what Engine/compute_spl_voltage_ does when it
-% builds the click table, so the two land on one scale.
+% volts as the engine makes them -- spectral rms, peak, or rms -- and a peak
+% is converted to its rms equivalent (divided by sqrt 2) before it becomes a
+% level, which is what Engine/compute_spl_voltage_ does when it builds the
+% click table, so the two land on one scale.
+%
+% The broadband rms is taken about the record's mean. A DC offset on the
+% input is not sound, and the table a broadband level is judged against (the
+% tone table, read at the reference frequency) is a spectral measurement
+% that never held one; Engine.measure_background and
+% stimgen.util.sound_levels take their rms the same way, so this figure and
+% the inspector's meter levels now describe one quantity. A peak is taken
+% as recorded, offset included, because that is how the click table was
+% measured (Engine.AcCoupleResponse removes the offset from both).
 %
 % The level itself goes through stimgen.calibration.Engine.volts_to_spl, the
 % package's one conversion from volts to dB SPL. Without a microphone
@@ -92,7 +101,7 @@ switch mode
         if isempty(y)
             meas = 0;
         else
-            meas = sqrt(mean(y .^ 2));
+            meas = sqrt(mean((y - mean(y)) .^ 2));
         end
         rmsV = meas;
 end

@@ -180,7 +180,18 @@ if ~isempty(m)
     end
     rows = [rows; {
         '— Against the request —',  ''; ...
-        ['Requested (' m.level_unit ')'], requested; ...
+        ['Requested (' m.level_unit ')'], requested}];
+    if isfinite(m.expected_offset_db) && abs(m.expected_offset_db) >= 0.005 ...
+            && isfinite(m.requested_db)
+        % A modulation of a background is built to measure this far from the
+        % level it names. The error is taken against the expected level, so
+        % both are shown; without them the error does not follow from the
+        % two numbers beside it.
+        rows = [rows; {
+            'Offset by construction (dB)', num_(m.expected_offset_db, '%+.2f'); ...
+            ['Expected (' m.level_unit ')'], num_(m.requested_db + m.expected_offset_db, '%.2f')}];
+    end
+    rows = [rows; {
         ['Measured (' mUnit ')'],   num_(measured, '%.2f'); ...
         'Measured as',              char(m.level_reference); ...
         'Error (dB)',               num_(m.error_db, '%+.2f')}];
