@@ -228,6 +228,11 @@ that produced the current signal **without** selecting a new one. `selected_valu
 not be used, because outside a variant cycle it reselects — asking would change the
 answer.
 
+
+A run that steps to the next combination drops the previous combination's result before it
+captures, as choosing a variant by hand does. If the capture then fails or is stopped, the
+window shows the new variant with no result, not the old one's numbers beside it.
+
 ## Results
 
 `run` returns, and leaves on the object, a struct:
@@ -249,6 +254,23 @@ own context rather than a reference to it.
 
 `save_screenshot` writes the whole window — both plots and the table — to an image, for
 the cases where the picture is the evidence.
+
+
+`results.stimulus` also carries `expected_offset_db` and `expected_level_db`: a modulation of a
+background (`BackgroundAM`, `BackgroundGap`, `BackgroundFM`) is built to measure a known amount
+from the level it names, and the error is taken against where it should land. The result
+table shows the offset and the expected level whenever the offset is not zero.
+
+`results.measured.snr_db` is measured the way the level is, and `snr_basis` says which: rms
+over the noise's rms for an rms or spectral level, peak over the noise's peak for a level
+measured at the peak (a click). `dc_offset_v` is the input's DC offset over the silence before
+the stimulus. The noise floor, the SNR and the broadband level are taken about the mean and
+exclude it; a level measured at the peak includes it, as the click table does unless the
+engine AC-couples its records.
+
+The noise-floor trace on the spectrum plot is the density of that silence over the bin width
+of the recording's own spectrum, so it sits where the floor is under the recording whatever
+the two records' lengths.
 
 ## The warnings
 

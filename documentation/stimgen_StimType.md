@@ -350,6 +350,17 @@ samples, `Window` raises `stimgen:StimType:UnknownWindowFcn`, which
 second half onto the offset -- so a window has to be symmetric to gate symmetrically.
 Every entry in the catalog is.
 
+
+A panel edit is one generation: both GUI generators assign the value with regeneration held
+(`hold_updates`) and then generate once. A value the stimulus cannot be generated from is
+rolled back and reported.
+
+A subclass whose `propMeta` hides a property in some mode overrides the protected
+`is_inactive_property_(propName)` to name the same property under the same condition, starting
+from the base call. A property it returns true for is skipped as a variant axis, in the
+parameter summary and in `active_user_properties`; it is still serialized. The base class
+answers for the `Background*` settings.
+
 ### Parameter grouping
 
 Each `propMeta` entry may also declare `group` (`'Waveform'` | `'Level'` |

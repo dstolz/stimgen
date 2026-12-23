@@ -138,6 +138,66 @@ classdef AcousticsTest < matlab.unittest.TestCase
             testCase.verifyTrue(isnan(S.peSPL));
         end
 
+        function broadbandLevelIsTakenAboutTheMean(testCase)
+            % A DC offset on the input is not sound. The broadband rms (and
+            % with it the headline level) is taken about the record's mean,
+            % as the meter levels are; a peak is taken as recorded.
+            fs = 48000;
+            t  = (0:fs/10 - 1) / fs;
+            y  = 0.1 * sin(2*pi*1000*t);
+            req = struct('mode', "rms", 'level_db', NaN, 'calibrated', false);
+
+            clean  = stimgen.util.level_as_calibrated(y, fs, req, 0.05);
+            offset = stimgen.util.level_as_calibrated(y + 0.1, fs, req, 0.05);
+            testCase.verifyEqual(offset.rms_v, clean.rms_v, 'RelTol', 1e-9);
+            testCase.verifyEqual(clean.rms_v, 0.1 / sqrt(2), 'RelTol', 1e-6);
+            testCase.verifyEqual(offset.level_db, clean.level_db, 'AbsTol', 1e-6);
+
+            S = stimgen.util.sound_levels(y + 0.1, fs, 0.05);
+            z = find(S.Weightings == "Z", 1);
+            testCase.verifyEqual(S.Leq(z), offset.level_db, 'AbsTol', 0.01, ...
+                'the headline level and the meter level disagree about one record');
+
+            req.mode = "peak";
+            pk = stimgen.util.level_as_calibrated(y + 0.1, fs, req, 0.05);
+            testCase.verifyEqual(pk.measurement_v, 0.2, 'RelTol', 1e-6);
+        end
+
+        function captureSnrIsMeasuredAsTheLevelIs(testCase)
+            % A click's level is its peak. Its whole-record rms sits near
+            % the noise however far the peak stands clear, and the rms ratio
+            % used to call a click 30 dB above the noise "dominated by
+            % noise".
+            rs = RandStream('mt19937ar', 'Seed', 7);
+            fs = 48000;
+            noise = 1e-3 * randn(rs, 1, round(0.05 * fs));
+            resp  = 1e-3 * randn(rs, 1, round(0.2 * fs));
+            resp(100:104) = resp(100:104) + 0.1;         % a 100 us click
+            capture = struct('response', resp, 'repeats', 1, ...
+                'delay_at_bound', false, 'post_delay_s', 0.05, 'dc_offset_v', 0, ...
+                'noise', struct('rms_v', sqrt(mean(noise .^ 2)), 'record', noise, ...
+                                'n_samples', numel(noise)), ...
+                'headroom', struct('responseClippingLikely', false, 'responsePeakV', 0.1, ...
+                    'responseFlatTopFraction', 0, 'excitationClippingLikely', false, ...
+                    'excitationPeakV', 1, 'assumedFullScaleV', 10));
+
+            rmsSnr  = stimgen.CapturedSignal.capture_snr_db(capture);
+            peakSnr = stimgen.CapturedSignal.capture_snr_db(capture, "peak");
+            testCase.verifyLessThan(rmsSnr, 10);
+            testCase.verifyGreaterThan(peakSnr, 25);
+            testCase.verifyEqual(stimgen.CapturedSignal.capture_snr_db(capture, "rms"), rmsSnr);
+
+            wRms  = stimgen.CapturedSignal.capture_warnings(capture);
+            wPeak = stimgen.CapturedSignal.capture_warnings(capture, "peak");
+            testCase.verifyTrue(any(contains(wRms, "dominated by noise")));
+            testCase.verifyFalse(any(contains(wPeak, "dominated by noise")));
+
+            % An offset that is a material part of the peak is said.
+            capture.dc_offset_v = 0.02;
+            testCase.verifyTrue(any(contains( ...
+                stimgen.CapturedSignal.capture_warnings(capture, "peak"), "DC offset")));
+        end
+
         function bandLevelsOnFlatPsd(testCase)
             % A flat PSD of 1 unit^2/Hz puts in each band a power equal to its
             % width, to within one bin either way.

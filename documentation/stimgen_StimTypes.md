@@ -95,6 +95,13 @@ the field's label and value — see `Tone.on_gui_changed` and
 programmatically leaves `WindowDuration` alone, so a save/load round-trip keeps
 whatever was stored.
 
+
+A `Frequency` at or above half the sample rate raises
+`stimgen:StimType:FrequencyAboveNyquist` when the waveform is generated: the samples would be
+those of its alias. `FMtone` (carrier plus deviation), `SweptSine` (stop frequency) and
+`ContinuousTone` raise the same way, as `Noise`, `TORC` and `DMR` do for a band or carrier
+that does not fit.
+
 ## Noise
 
 Gaussian noise band-limited between `HighPass` and `LowPass` by a linear-phase FIR
@@ -184,6 +191,12 @@ raises `stimgen:Noise:FilterTooLong`. `Noise` is also the superclass for `AMnois
 `AttackModNoise`, which reuse its carrier generation (`temporarilyDisableSignalMods`
 guards the base class's own normalize/calibrate/gate calls while the carrier is only an
 intermediate signal).
+
+
+A vector left in a setting the current choice does not use is not a variant axis:
+`SpectralSlope` under any `Spectrum` but `"custom"`, and `IRNDelay` or `IRNGain` with
+`IRNIterations` 0. The panel hides those rows for the same reason. The **Load Spectrum
+Table...** button is always in the panel, and loading a table selects `"table"`.
 
 ## AMnoise
 
@@ -502,6 +515,11 @@ panel does). `tests/TORCTest.m` checks both.
 Construction sets `Duration = 0.25` (the paper's value) and disables the inherited
 window (`ApplyWindow = false`, `WindowFcn = ""`): an onset/offset gate breaks the exact
 periodicity the method relies on. Enable it only for single, unrepeated presentations.
+
+
+Only the active envelope scale's depth is a parameter: a vector left in `ModulationFraction`
+while `EnvelopeScale` is `"dB"` (or in `ModulationDepth` while it is `"Linear"`) is not a
+variant axis.
 
 ## DMR
 

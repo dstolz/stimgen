@@ -177,6 +177,67 @@ classdef PatchTest < matlab.unittest.TestCase
                 "LFO1 (Oscillator)", "Level", "Timing", "Background", "Variant"]);
         end
 
+        function generationRecordHoldsWhatTheRenderDrew(testCase)
+            % A NoiseSource with Seed 0 takes a fresh token on every render.
+            % The record keeps the generator as it stood before the draw,
+            % which is what lets the token be drawn again.
+            p = stimgen.Patch('Fs', 48000, 'Duration', 0.05, 'ApplyCalibration', false, ...
+                'ApplyWindow', false, 'Graph', stimgen.Patch.empty_graph());
+            p.add_node("Noise1", "NoiseSource", HighPass = 1000, LowPass = 8000);
+            p.OutputNode = "Noise1";
+            p.update_signal();
+
+            rec = p.generation_record();
+            testCase.verifyTrue(rec.Generated);
+            testCase.verifyEqual(rec.OutputNode, "Noise1");
+            testCase.verifyTrue(isfield(rec.Nodes, 'Noise1'));
+            d = rec.Nodes.Noise1;
+            testCase.verifyEqual(d.Kind, "NoiseSource");
+            testCase.verifyEqual(d.Seed, 0);
+            testCase.verifyEqual(d.NumSamples, 2400);
+
+            % The token drawn again, through the node's own filter, is the
+            % waveform.
+            first = p.Signal;
+            testCase.verifyEqual(first, redraw_noise_(d), 'AbsTol', 1e-9);
+
+            % A second render draws another token, and the record follows it.
+            p.update_signal();
+            testCase.verifyNotEqual(p.Signal, first);
+            d2 = p.generation_record().Nodes.Noise1;
+            testCase.verifyNotEqual(d2.RngState, d.RngState);
+            testCase.verifyEqual(p.Signal, redraw_noise_(d2), 'AbsTol', 1e-9);
+
+            % A copy's record describes the waveform the copy holds.
+            c = copy(p);
+            if ~isempty(c.Signal)
+                testCase.verifyEqual(c.Signal, ...
+                    redraw_noise_(c.generation_record().Nodes.Noise1), 'AbsTol', 1e-9);
+            end
+
+            % A patch that draws nothing has nothing to add.
+            t = stimgen.Patch.preset("AMTone");
+            t.update_signal();
+            testCase.verifyEmpty(fieldnames(t.generation_record().Nodes));
+        end
+
+        function peakReferenceTakesEitherSign(testCase)
+            % "peak" normalized by max(y), the largest POSITIVE excursion: a
+            % waveform whose large excursion is negative was scaled by a
+            % smaller positive one.
+            p = stimgen.Patch('Fs', 48000, 'Duration', 0.05, 'ApplyCalibration', false, ...
+                'ApplyWindow', false, 'LevelReference', "peak", ...
+                'Graph', stimgen.Patch.empty_graph());
+            p.add_node("Pulse1", "PulseTrain", Rate = 100, Width = 1e-3, ...
+                Shape = "rect", Polarity = -1, Amplitude = 0.5);
+            p.OutputNode = "Pulse1";
+            p.update_signal();
+            % Half-amplitude negative pulses: max(y) is 0, so nothing was
+            % normalized and the pulses stayed at -0.5.
+            testCase.verifyEqual(min(p.Signal), -1, 'AbsTol', 1e-12);
+            testCase.verifyEqual(max(abs(p.Signal)), 1, 'AbsTol', 1e-12);
+        end
+
         function levelFollowsThePackageConvention(testCase)
             % Flat 1 V table at 70 dB: a table voltage is a sine's peak, so
             % a patch at a given SoundLevel carries the rms of a Tone at that
@@ -243,4 +304,17 @@ s = struct('version', 3, 'CalibrationData', calData, 'NormativeValue', 70, ...
            'MicSensitivity', 0.05, 'ReferenceFrequency', 1000, ...
            'ExcitationVoltage', 1);
 cal = stimgen.StimCalibration.loadobj(s);
+end
+
+
+function y = redraw_noise_(d)
+% The waveform of a one-NoiseSource patch (1-8 kHz, order 40, absmax, no gate)
+% rebuilt from the node's generation record alone.
+s = RandStream(d.RngType, 'Seed', d.RngSeed, 'NormalTransform', d.NormalTransform);
+s.State = d.RngState;
+token = randn(s, 1, d.NumSamples);
+Hd = designfilt('bandpassfir', 'FilterOrder', 40, ...
+    'CutoffFrequency1', 1000, 'CutoffFrequency2', 8000, 'SampleRate', 48000);
+y = filter(Hd, token);
+y = y ./ max(abs(y));
 end

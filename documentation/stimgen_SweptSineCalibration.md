@@ -262,6 +262,17 @@ Uses MATLAB `makima` spline interpolation (shape-preserving, no overshoot) over 
 
 ---
 
+
+### Decay times and the noise floor
+
+`EDT`, `T20` and `T30` are each fitted only when the impulse-to-noise ratio supports the
+range: following ISO 3382-1, the noise has to lie at least 10 dB below the bottom of the
+evaluation range, which is 20 dB of impulse-to-noise ratio for EDT, 35 dB for T20 and 45 dB
+for T30. A range the record does not support is `NaN`, and `rt60_s` is the widest supported
+one, named in `decay.rt60_source`. (A T30 fitted on a 20 dB record reaches into the point
+where the response was cut at the noise, and read a true 0.50 s as 0.36 s.)
+`decay.usable_range_db` is that impulse-to-noise ratio.
+
 ## Troubleshooting
 
 ### Low SNR or noisy measurement

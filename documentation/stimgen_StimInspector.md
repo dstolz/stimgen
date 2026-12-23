@@ -209,6 +209,12 @@ five resolution cells up — so a short tone pip shows fewer low bands rather
 than one-bin guesses labelled as bands. Octave and third-octave centres are
 labelled with their nominal values (1k, 1.25k, 3.15k …).
 
+
+A band is listed from where the record resolves it: its lower edge at least five resolution
+cells (`Fs/N`) up, and the band itself at least one cell wide. The second condition moves the
+start up for 1/6- and 1/12-octave bands, which at five cells are 0.6 and 0.3 of a cell wide;
+octave and third-octave bands start where they always did.
+
 ## Variant safety
 
 Reading a vectorized property through `selected_value()` outside a locked

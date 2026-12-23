@@ -79,7 +79,7 @@ What comes back, on the transfer panel and in a summary dialog:
 
 - **broadband level, unweighted and A-weighted.** The gap between them is how much of the noise is where hearing is. A floor that is 62 dB SPL but 47 dB(A) is almost all low-frequency rumble.
 - **fractional-octave band levels.** This is the comparable form — read a stimulus spectrum against it to see which parts of a stimulus are actually clear of the room.
-- **tonal components,** with their frequencies refined below the FFT bin spacing, and a note when they line up with 50 or 60 Hz mains harmonics. Hum is the one background component that is nearly always the rig's own wiring rather than the room, and it is fixed by grounding, not by acoustic treatment.
+- **tonal components,** with their levels integrated over the analysis window's main lobe (so the level does not depend on `SpectralFftLength` zero-padding) and their frequencies refined below the FFT bin spacing, and a note when they line up with 50 or 60 Hz mains harmonics. Hum is the one background component that is nearly always the rig's own wiring rather than the room, and it is fixed by grounding, not by acoustic treatment.
 - **acquisition health** — DC offset, crest factor, headroom to full scale, and whether the input is quantizer-limited. A "silent" room measured through a converter that has run out of bits is measuring the converter.
 - **stability** across the records. If the level moved several dB between them, something intermittent is running and one number will not describe it.
 
@@ -169,7 +169,7 @@ Two more concrete methods describe the converters' ranges, and both default to `
 - `full_scale()` — the largest `|signal|` `play_and_record` can reproduce. The engine's output ceiling is `min(MaxOutputVoltage, full_scale())`: excitation headroom and its clipping flag are judged against it, `test_tones`/`test_clicks` skip points whose drive exceeds it, and `play_and_capture` warns about a waveform beyond it.
 - `input_range()` — the largest `|response|` the input records before saturating. Response headroom, the response clipping flag, the background's headroom, and the live monitor's clipping rails use it; when it is `NaN` they fall back to `MaxOutputVoltage`, the assumption they always made.
 
-An adapter that overrides neither behaves exactly as before. `WindowsSoundCardAdapter` reports 1 for both (digital full scale), and its `play_and_record` **errors** (`stimgen:calibration:WindowsSoundCardAdapter:outOfRange`) on a signal beyond ±1 rather than clamping it: a clipped excitation would be measured as if it were the waveform the table says was played, and every drive voltage in the table would be wrong. The error aborts the run, and runs are atomic, so the previous table survives. On a sound card, keep `ExcitationVoltage` at 1 or below. The headroom records carry the ceilings they were judged against as `assumedFullScaleV` (output) and `assumedInputFullScaleV` (input).
+`eng.output_ceiling()` returns the first of these ceilings, and is what the live monitor and every view of a committed table draw. An adapter that overrides neither behaves exactly as before. `WindowsSoundCardAdapter` reports 1 for both (digital full scale), and its `play_and_record` **errors** (`stimgen:calibration:WindowsSoundCardAdapter:outOfRange`) on a signal beyond ±1 rather than clamping it: a clipped excitation would be measured as if it were the waveform the table says was played, and every drive voltage in the table would be wrong. The error aborts the run, and runs are atomic, so the previous table survives. On a sound card, keep `ExcitationVoltage` at 1 or below. The headroom records carry the ceilings they were judged against as `assumedFullScaleV` (output) and `assumedInputFullScaleV` (input).
 
 ### Step 2 — Create An Engine
 
@@ -460,6 +460,35 @@ Two error paths are specific to this arrangement:
   cross-correlation. If the true delay exceeds the bound, increase
   `GapDuration`.
 
+
+#### What a sweep refuses, and what it records
+
+A sweep commits a table only from measurements it can stand behind:
+
+- **Frequencies at or above half the sample rate are dropped** (logged) from a list you pass,
+  as they always were from the default list. Such a tone cannot be produced; the samples are
+  its alias. A list with nothing left raises `stimgen:calibration:Engine:noUsableFrequencies`.
+- **`ExcitationVoltage` above the output ceiling is refused** before anything is played
+  (`stimgen:calibration:Engine:excitationAboveCeiling`). The ceiling is
+  `eng.output_ceiling()`: `MaxOutputVoltage`, lowered to the adapter's `full_scale()` when it
+  reports one. A clipped excitation would be credited with the full voltage.
+- **No measured microphone sensitivity is said, once per sweep.** The sweep still runs, but
+  its levels are on the 1 V/Pa placeholder and are not dB SPL.
+- **Clipping is logged when the sweep commits**, not only stored.
+  `metrics.clipping_headroom` is the worst case over the sweep's points and repeats (largest
+  peak, smallest margin), not their mean.
+- **A click that is not in its record is refused**
+  (`stimgen:calibration:Engine:noClickResponse`): the click sweep measures the record's peak,
+  and with nothing there, or with a rig whose latency carries the response past the end of
+  the record, that peak is noise. `calibrate_clicks(durs, n, RecordDuration=0.2)` lengthens
+  the record (default 0.05 s, click 10 ms in); `test_clicks` takes the same option.
+
+Each table records the sensitivity it was solved on and when (`mic_sensitivity`,
+`mic_sensitivity_known`, `measured_on`). Measuring the reference again does not rescale the
+tables already there; it logs, per table, how far that table now sits from the new scale, and
+the table has to be swept again. A table with a single point gives its voltage at that point
+and raises `stimgen:calibration:Engine:singlePointTable` anywhere else.
+
 ### Step 6 — Test The Tone Table
 
 ```matlab
@@ -538,6 +567,18 @@ tone lookups. The refinement record is stored inside the refined table
 In `CalibrationGui` this runs automatically after each sweep when **Iterative
 Level Refinement** is checked; the sweep dialog collects the pass limit and
 target accuracy.
+
+
+Three rules keep a refinement from making a table worse:
+
+- A point whose **test recording clipped** is not corrected. A clipped recording reads low, so
+  correcting from it raised the drive on every pass. The point still counts against the test's
+  verdict. `refinement.n_clipped` says how many.
+- A correction that would take a point's drive **past the output ceiling** at the test level
+  is not made (`refinement.n_ceiling_limited`); the point stays as tested.
+- If the run **does not converge**, the table kept is the one whose own test scored best, with
+  that test's record, not simply the last one corrected. `refinement.kept_iteration` names the
+  pass and `final_max_abs_error_db` is its error.
 
 ### Step 7 — Optional Additional Calibrations
 
@@ -1027,7 +1068,7 @@ Source: `+stimgen/+calibration/`
 
 - `Engine.m` — calibration orchestration, result storage, save/load, voltage lookup, and the `describe` report (see [Step 9](#step-9--read-it-back-in-words)).
 - `HwAdapter.m` — abstract base class defining the adapter contract (`sample_rate`, `play_and_record`, plus the concrete `record`, `full_scale` and `input_range`).
-- `WindowsSoundCardAdapter.m` — concrete adapter using Windows Audio Toolbox (`audioPlayerRecorder`).
+- `WindowsSoundCardAdapter.m` — concrete adapter using Windows Audio Toolbox (`audioPlayerRecorder`). It logs a dropout (the device's underrun or overrun count during an acquisition) and keeps the counts of the last one in `LastDropout`; repeat an acquisition that reports one.
 - `LiveUpdate.m` — immutable payload broadcast per measurement by the `LiveUpdate` event.
 - `SpectralOptions.m` — value object resolving the analysis window and transform length every spectral estimator here uses; see [Spectral Analysis Settings](#spectral-analysis-settings).
 - `@LiveMonitor/` — renderer for that stream; owns its own window or attaches to a host's axes, one panel per stimulus where the host supplies them. Also draws the off-run views: `show_calibration` (the lookup tables and, given detail axes, the per-stimulus quality plots under them), `show_filter_test` (the equalizer verification, both conditions at once) and `show_background` (a background capture).
@@ -1093,7 +1134,7 @@ sel.Warnings    % check_compatibility: speaker, channel, amplifier, gain, sample
 ```
 
 `Batch.load(folder, Verify="files", Recover=false)` reports a missing or changed file instead of refusing to open;
-`select` refuses a changed file unless `AllowChecksumMismatch` is set. A manifest write is atomic and checks the
+`select` refuses a changed file unless `AllowChecksumMismatch` is set. `verify(Outcome="passed")` needs the record's file as well: a missing file is `fileMissing` and a changed one `checksumMismatch` unless `AllowChecksumMismatch` is set, because a pass supersedes the location's earlier `Verified` record. `sess.complete()` needs a lookup table and a measured microphone sensitivity (`noMicSensitivity`), and refuses a table swept on another sensitivity than the session's (`staleTables`: sweep again after the reference). A relative batch folder is made absolute when the batch is created or opened. An equipment `gainDb` is a number: numeric text is converted, anything else is `badEquipmentValue`. A manifest write is atomic and checks the
 revision on disk (`conflict`). `CalibrationSession` is headless here; `open_gui` raises
 `stimgen:calibration:CalibrationSession:guiNotAvailable`. `stimgen.util.version_info()` reads the git commit from a
 clone, a submodule gitlink or a linked worktree (or `stimgen_version.json`) without running git.

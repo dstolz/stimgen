@@ -98,6 +98,36 @@ classdef CalibrationSessionTest < matlab.unittest.TestCase
             testCase.verifyTrue(rec.EquipmentRecorded);
         end
 
+        function completeNeedsATableOnAMeasuredSensitivity(testCase)
+            % Calibration data alone used to complete a record: tables swept
+            % on the 1 V/Pa placeholder, or a reference measured after them.
+            b = CalibrationTestSupport.batch(testCase);
+            loc = b.add_location("centre");
+            sess = b.start_calibration(loc.LocationId, Adapter=IdentityRigAdapter(), ...
+                Equipment=CalibrationTestSupport.equipment());
+            eng = sess.Engine;
+            rig = eng.Adapter;
+
+            eng.calibrate_tones([1000 2000 4000], 1);     % no reference yet
+            testCase.verifyError(@() sess.complete(), ...
+                'stimgen:calibration:Batch:noMicSensitivity');
+            testCase.verifyEqual(b.record(sess.CalibrationId).State, "InProgress");
+
+            % The reference, measured now, leaves that table on the old scale.
+            rig.CalibratorOn = true;
+            eng.calibrate_reference();
+            rig.CalibratorOn = false;
+            testCase.verifyError(@() sess.complete(), ...
+                'stimgen:calibration:Batch:staleTables');
+            testCase.verifyEqual(sess.Status, "active");
+
+            eng.calibrate_tones([1000 2000 4000], 1);
+            t = eng.CalibrationData.tone;
+            rec = sess.complete();
+            testCase.verifyEqual(rec.State, "MeasurementComplete");
+            testCase.verifyEqual(t.mic_sensitivity, rec.EngineSettings.micSensitivityVPerPa);
+        end
+
         function carryRefusedWhenMeasurementEquipmentChanged(testCase)
             b = CalibrationTestSupport.batch(testCase);
             loc = b.add_location("centre");

@@ -428,6 +428,106 @@ classdef StimTypeTest < matlab.unittest.TestCase
             testCase.verifyNumElements(c.Signal, 2400);
         end
 
+        function frequencyAtOrAboveNyquistIsRefused(testCase)
+            % A sinusoid at or above Fs/2 is its alias once sampled. The
+            % classes that synthesize from a frequency used to generate it
+            % under the requested frequency's name; Noise, TORC and DMR
+            % always raised.
+            args = {'Fs', 48000, 'ApplyCalibration', false, 'Duration', 0.05};
+            id = 'stimgen:StimType:FrequencyAboveNyquist';
+
+            t = stimgen.Tone(args{:}, 'Frequency', 30000);
+            testCase.verifyError(@() t.update_signal(), id);
+            testCase.verifyEmpty(t.Signal);
+            t.Frequency = 20000;                    % fits: generates on assignment
+            testCase.verifyNumElements(t.Signal, 2400);
+            atNyquist = stimgen.Tone(args{:}, 'Frequency', 24000);
+            testCase.verifyError(@() atNyquist.update_signal(), id);
+
+            % FM: the peak instantaneous frequency, carrier plus deviation.
+            f = stimgen.FMtone(args{:}, 'CarrierFrequency', 23000, ...
+                'ModulationFrequency', 10, 'ModulationDepth', 2000);
+            testCase.verifyError(@() f.update_signal(), id);
+            f.ModulationDepth = 500;
+            testCase.verifyNumElements(f.Signal, 2400);
+
+            % The class default stops at 20 kHz, above Nyquist at 32 kHz.
+            s = stimgen.SweptSine('Fs', 32000, 'ApplyCalibration', false, 'Duration', 0.05);
+            testCase.verifyError(@() s.update_signal(), id);
+            s.StopFrequency = 12000;
+            testCase.verifyNumElements(s.Signal, 1600);
+
+            c = stimgen.ContinuousTone('ApplyCalibration', false, 'Frequency', 30000);
+            testCase.verifyError(@() c.update_signal(), id);
+        end
+
+        function hiddenPropertyIsNotAVariantAxis(testCase)
+            % A vector left in a property the current mode does not use (and
+            % the panel hides) changes nothing in the waveform, so it must
+            % not multiply the combinations. Only the Background settings
+            % followed that rule.
+            args = {'Fs', 48000, 'ApplyCalibration', false, 'Duration', 0.05, ...
+                'HighPass', 1000, 'LowPass', 8000};
+            combos = @(x) x.get_variant_info().NumCombinations;
+
+            n = stimgen.Noise(args{:}, 'Spectrum', "pink", 'SpectralSlope', [-3 -6]);
+            testCase.verifyEqual(combos(n), 1, 'SpectralSlope is unused under "pink"');
+            testCase.verifyFalse(any(n.active_user_properties() == "SpectralSlope"));
+            n.Spectrum = "custom";
+            testCase.verifyEqual(combos(n), 2);
+            testCase.verifyTrue(any(n.active_user_properties() == "SpectralSlope"));
+
+            m = stimgen.Noise(args{:}, 'IRNDelay', [0.002 0.004 0.008]);
+            testCase.verifyEqual(combos(m), 1, 'the IRN delay is unused with no iteration');
+            m.IRNIterations = 4;
+            testCase.verifyEqual(combos(m), 3);
+
+            % The value is still there, and still serialized.
+            S = n.toStruct();
+            n2 = stimgen.StimType.fromStruct(S);
+            testCase.verifyEqual(n2.SpectralSlope, [-3 -6]);
+
+            t = stimgen.TORC('Fs', 48000, 'ApplyCalibration', false, ...
+                'ModulationFraction', [0.3 0.6 0.9]);
+            testCase.verifyEqual(combos(t), 1, 'the linear depth is unused on the dB scale');
+            t.EnvelopeScale = "Linear";
+            testCase.verifyEqual(combos(t), 3);
+
+            % A real axis beside an inactive one is still an axis.
+            n.Spectrum = "pink";
+            n.SoundLevel = [50 60];
+            testCase.verifyEqual(combos(n), 2);
+        end
+
+        function removingASoundFileRenumbersTheSelection(testCase)
+            % FileIndex names files by position. Removing an earlier file
+            % shifts the rest down, and the selection has to shift with
+            % them: it used to keep its numbers and so name other files.
+            tmp = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            fsFile = 48000;
+            files = strings(1, 4);
+            for k = 1:4
+                files(k) = fullfile(tmp.Folder, sprintf('sound_%d.wav', k));
+                tt = (0:round(0.01 * k * fsFile) - 1)' / fsFile;   % 10, 20, 30, 40 ms
+                audiowrite(char(files(k)), 0.5 * sin(2*pi*1000*tt), fsFile);
+            end
+            s = stimgen.SoundFile('Fs', 48000, 'ApplyCalibration', false, 'ApplyWindow', false);
+            s.add_files(files);
+            s.FileIndex = [2 3];
+            was = s.Labels(s.FileIndex);
+
+            s.remove_files(1);
+            testCase.verifyEqual(s.NFiles, 3);
+            testCase.verifyEqual(s.FileIndex, [1 2]);
+            testCase.verifyEqual(s.Labels(s.FileIndex), was, ...
+                'the selection named other files after the removal');
+
+            % A selected file that is removed drops out; the rest keep theirs.
+            s.remove_files(was(1));
+            testCase.verifyEqual(s.Labels(s.FileIndex), was(2));
+            testCase.verifyEqual(s.Duration, 0.03, 'AbsTol', 1 / 48000);
+        end
+
         function everyStimTypeGivesAGenerationRecord(testCase)
             % At its defaults no class has a variant axis, so the record is
             % one combination with no variant values, sized to the Signal.

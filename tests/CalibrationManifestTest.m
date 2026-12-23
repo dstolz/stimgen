@@ -64,6 +64,25 @@ classdef CalibrationManifestTest < matlab.unittest.TestCase
             testCase.verifyError(@() b.add_equipment_set(bad), 'stimgen:calibration:manifest:unknownEquipmentField');
         end
 
+        function aGainIsANumber(testCase)
+            % A gain typed as text was kept as text and later compared as
+            % its character codes: '5' as 53 dB, and '20' as two numbers.
+            norm = @stimgen.calibration.manifest.equipment_normalize;
+            e = struct('playback', struct('amplifier', struct('gainDb', '20')));
+            es = norm(e);
+            testCase.verifyEqual(es.playback.amplifier.gainDb, 20);
+            e.playback.amplifier.gainDb = "-6.5";
+            es = norm(e);
+            testCase.verifyEqual(es.playback.amplifier.gainDb, -6.5);
+            for bad = {'20 dB', [10 20], 'high'}
+                e.playback.amplifier.gainDb = bad{1};
+                testCase.verifyError(@() norm(e), ...
+                    'stimgen:calibration:manifest:badEquipmentValue');
+            end
+            p = struct('measurement', struct('preamplifier', struct('gainDb', 'x')));
+            testCase.verifyError(@() norm(p), 'stimgen:calibration:manifest:badEquipmentValue');
+        end
+
         function noSubjectOrAnimalAnywhere(testCase)
             [b, ~] = testCase.populated_();
             m = jsondecode(fileread(b.ManifestFile));

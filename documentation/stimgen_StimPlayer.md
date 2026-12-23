@@ -296,6 +296,11 @@ error to a warning and keeps the stale signal, so `apply_fs_to_bank_()` calls
 `update_signal` again where the failure is catchable. This is the same
 assign-then-rebuild pattern the parameter editor uses in `set_prop_`.
 
+
+An object added with `open_stim` is set to the player's rate as it is opened (logged when it
+was built at another), and a Run refuses an item whose rate differs from the session's
+(`stimgen:StimPlayer:RunRateMismatch`) rather than play it at the wrong pitch.
+
 ### Parameter editor panel
 
 The right panel is rebuilt every time the bank selection changes.
@@ -499,6 +504,11 @@ can change the answer: loading a calibration, adding, duplicating or removing
 bank items, loading a bank, switching the preview output, and every parameter
 edit (toggling **Apply Calibration** changes how many items apply it).
 
+
+Loading a bank whose calibrated items all carry the same calibration makes it the player's
+own, so an item added afterwards is calibrated too. When not every item applies a
+calibration the label counts them (`Cal: embedded 2/3`) and turns amber.
+
 ## Hiding session controls (host takeover)
 
 An interfacing application that owns the session itself can hide the controls
@@ -637,6 +647,12 @@ stim = stimgen.StimType.fromStruct(L.Bank.Items{L.StimOrder(k)}.StimObj);
 stim.VariantReselectOnUpdate = false;
 stim.set_variant_index(L.StimVariant(k));         % the same waveform again
 ```
+
+
+`StimOrderTime` and the ISI are timed on a monotonic clock (`tic`/`toc`) started with the run,
+so a daylight-saving change or a clock synchronization during a session does not move them;
+`RunInfo.StartedAt` is the one wall-clock stamp. A trial is in the log only if its trigger
+was written: when that write fails the row is removed before the session stops.
 
 ### Pause and resume
 
